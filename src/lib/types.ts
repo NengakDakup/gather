@@ -1,6 +1,7 @@
 export type {
   Attendee,
   Event,
+  EventAnalytics,
   EventCategory,
   EventInput,
   EventSort,
@@ -8,6 +9,8 @@ export type {
   LabMessage,
   MyRegistration,
   Organizer,
+  OrganizerEventComparisonItem,
+  RegistrationTimelinePoint,
   Role,
   SortOrder,
   Participant,

@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit"
 import { getCookie, setCookie } from "hono/cookie"
 import { logger } from "hono/logger"
 
+import { getEventAnalyticsForOrganizer } from "./analytics"
 import {
   currentOrganizer,
   endAllSessionsFor,
@@ -549,6 +550,20 @@ app.get("/api/organizer/events/:id/attendees", async (c) => {
   if (!event) return c.json({ message: "Event not found." }, 404)
 
   return c.json({ event, attendees: await listAttendees(c.env.DB, id) })
+})
+
+app.get("/api/organizer/events/:id/analytics", async (c) => {
+  const id = parseId(c.req.param("id"))
+  if (id === null) return c.json({ message: "Event not found." }, 404)
+
+  const analytics = await getEventAnalyticsForOrganizer(
+    c.env.DB,
+    id,
+    c.get("organizer").id,
+  )
+  if (!analytics) return c.json({ message: "Event not found." }, 404)
+
+  return c.json({ analytics })
 })
 
 app.get("/api/organizer/events/:id/attendees/export", async (c) => {
