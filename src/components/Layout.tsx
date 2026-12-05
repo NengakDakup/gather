@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react"
+import { FileText } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link, NavLink } from "react-router-dom"
 
@@ -16,12 +16,12 @@ export function BrandMark({ className }: { className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        "relative flex h-6 w-6 items-center justify-center rounded-[7px] bg-gradient-to-br from-[#6d78e8] to-[#4b44b4] shadow-sm",
+        "relative flex h-6 w-6 items-center justify-center rounded-[6px] bg-primary",
         className,
       )}
     >
-      <span className="h-2 w-2 rounded-full bg-white/95" />
-      <span className="absolute bottom-1 right-1 h-1 w-1 rounded-full bg-white/60" />
+      <span className="h-2 w-2 rounded-full bg-primary-foreground" />
+      <span className="absolute bottom-1 right-1 h-1 w-1 rounded-full bg-primary-foreground/60" />
     </span>
   )
 }
@@ -42,7 +42,7 @@ function BriefButton() {
           style={{ backgroundColor: brief.color }}
         />
       ) : (
-        <Sparkles className="h-3.5 w-3.5" />
+        <FileText className="h-3.5 w-3.5" />
       )}
       <span className="hidden sm:inline">
         {brief ? `My brief · ${brief.name}` : "Team brief"}
@@ -57,7 +57,13 @@ export function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-primary-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+      >
+        Skip to content
+      </a>
+      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-1.5 px-3 sm:gap-2 sm:px-5">
           <Link
             to="/"
@@ -138,7 +144,10 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-10 sm:py-14">
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-5xl flex-1 px-5 py-10 sm:py-14"
+      >
         {children}
       </main>
 

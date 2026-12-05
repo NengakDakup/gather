@@ -21,7 +21,7 @@ export function EventCard({ event }: { event: Event }) {
   return (
     <Link
       to={`/events/${event.id}`}
-      className="group flex flex-col rounded-xl border bg-card p-5 transition-all duration-200 hover:border-foreground/20 hover:shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_32px_-16px_rgba(16,24,40,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex flex-col rounded-lg border bg-card p-5 transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_28px_-16px_rgba(6,82,92,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <div className="flex items-start justify-between gap-3">
         <DateBlock date={event.date} />
@@ -33,7 +33,7 @@ export function EventCard({ event }: { event: Event }) {
               {seatsLabel(event.seatsRemaining)}
             </Badge>
           )}
-          <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+          <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
             {event.category}
           </span>
         </div>
@@ -63,12 +63,12 @@ export function EventCard({ event }: { event: Event }) {
                 style={{ width: `${fillPercent}%` }}
               />
             </div>
-            <span className="shrink-0">
+            <span className="shrink-0 font-mono text-[11px] tabular-nums">
               {event.registered}/{event.capacity}
             </span>
           </div>
         </div>
-        <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity duration-200 group-hover:opacity-70 group-focus-visible:opacity-70" />
+        <ArrowUpRight className="h-4 w-4 shrink-0 text-primary/70 opacity-60 transition-all duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 group-focus-visible:opacity-100" />
       </div>
     </Link>
   )

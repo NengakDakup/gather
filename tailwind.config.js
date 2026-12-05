@@ -50,12 +50,26 @@ export default {
       },
       fontFamily: {
         sans: [
-          "Inter",
-          "SF Pro Text",
+          "Funnel Sans",
+          "system-ui",
           "-apple-system",
           "BlinkMacSystemFont",
           "Segoe UI",
           "sans-serif",
+        ],
+        display: [
+          "Funnel Display",
+          "Funnel Sans",
+          "system-ui",
+          "sans-serif",
+        ],
+        mono: [
+          "DM Mono",
+          "ui-monospace",
+          "SFMono-Regular",
+          "Menlo",
+          "Consolas",
+          "monospace",
         ],
       },
       keyframes: {
