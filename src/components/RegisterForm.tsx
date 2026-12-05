@@ -1,4 +1,4 @@
-import { Check, Loader2, MailX, TicketX } from "lucide-react"
+import { Check, Copy, Loader2, MailX, TicketX } from "lucide-react"
 import { useState } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -18,6 +18,7 @@ interface Confirmation {
   name: string
   email: string
   alreadyRegistered: boolean
+  cancelToken: string
 }
 
 export function RegisterForm({
@@ -30,6 +31,7 @@ export function RegisterForm({
   const [message, setMessage] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [confirmed, setConfirmed] = useState<Confirmation | null>(null)
+  const [copied, setCopied] = useState(false)
 
   function update(field: "name" | "email", value: string) {
     setValues((current) => ({ ...current, [field]: value }))
@@ -63,6 +65,7 @@ export function RegisterForm({
         name: values.name.trim(),
         email: values.email.trim(),
         alreadyRegistered: result.alreadyRegistered,
+        cancelToken: result.cancelToken,
       })
       setValues({ name: "", email: "" })
     } catch (cause) {
@@ -77,6 +80,18 @@ export function RegisterForm({
       }
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  async function copyCancelLink() {
+    if (!confirmed) return
+    const url = `${window.location.origin}/cancel/${confirmed.cancelToken}`
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // The clipboard needs a secure context; the field below stays selectable.
     }
   }
 
@@ -120,11 +135,46 @@ export function RegisterForm({
           <span className="text-foreground">{confirmed.name}</span> (
           <span className="text-foreground">{confirmed.email}</span>).
         </p>
+        {confirmed.cancelToken && (
+          <div className="mt-4 rounded-lg border bg-muted/30 p-3">
+            <p className="text-xs font-medium">Your private cancellation link</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              Changed your plans? Keep this link to release your seat. Anyone
+              who has it can cancel this registration, so don&apos;t share it.
+            </p>
+            <div className="mt-2 flex items-center gap-2">
+              <Input
+                readOnly
+                aria-label="Cancellation link"
+                value={`${window.location.origin}/cancel/${confirmed.cancelToken}`}
+                onFocus={(inputEvent) => inputEvent.currentTarget.select()}
+                className="text-xs"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={() => void copyCancelLink()}
+              >
+                {copied ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+                {copied ? "Copied" : "Copy"}
+              </Button>
+            </div>
+          </div>
+        )}
         {!confirmed.alreadyRegistered && (
           <Button
             variant="outline"
             className="mt-5 w-full"
-            onClick={() => setConfirmed(null)}
+            onClick={() => {
+              setConfirmed(null)
+              setCopied(false)
+            }}
           >
             Register another person
           </Button>

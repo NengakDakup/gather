@@ -6,6 +6,7 @@ import type {
   MyRegistration,
 } from "@shared/types"
 
+import { createCancelToken, hashCancelToken } from "./cancellations"
 import {
   all,
   first,
@@ -221,8 +222,20 @@ export type RegisterResult =
       registration: Attendee
       seatsRemaining: number
       alreadyRegistered: boolean
+      /** Raw one-time cancellation token. Never read back from the database. */
+      cancelToken: string
     }
   | { ok: false; reason: "not_found" | "event_past" | "full" }
+
+function toAttendee(row: Attendee): Attendee {
+  return {
+    id: row.id,
+    event_id: row.event_id,
+    name: row.name,
+    email: row.email,
+    created_at: row.created_at,
+  }
+}
 
 async function existingRegistration(
   db: D1Database,
@@ -241,11 +254,22 @@ async function existingRegistration(
   const event = await findEvent(db, eventId)
   if (!event) throw new Error("Event vanished while reading registration.")
 
+  // Re-submitting is a fresh chance to hand out a working link: replace any
+  // earlier token so the attendee is not left with a stale one.
+  const cancelToken = createCancelToken()
+  await run(
+    db,
+    "UPDATE registrations SET cancel_token_hash = ? WHERE id = ?",
+    await hashCancelToken(cancelToken),
+    registration.id,
+  )
+
   return {
     ok: true,
-    registration,
+    registration: toAttendee(registration),
     seatsRemaining: event.seatsRemaining,
     alreadyRegistered: true,
+    cancelToken,
   }
 }
 
@@ -259,11 +283,12 @@ export async function registerForEvent(
   name: string,
   email: string,
 ): Promise<RegisterResult> {
+  const cancelToken = createCancelToken()
   try {
     const result = await run(
       db,
-      `INSERT INTO registrations (event_id, name, email)
-       SELECT ?, ?, ?
+      `INSERT INTO registrations (event_id, name, email, cancel_token_hash)
+       SELECT ?, ?, ?, ?
         WHERE EXISTS (
                 SELECT 1 FROM events WHERE id = ? AND date >= ?
               )
@@ -275,6 +300,7 @@ export async function registerForEvent(
       eventId,
       name,
       email,
+      await hashCancelToken(cancelToken),
       eventId,
       new Date().toISOString(),
       eventId,
@@ -294,9 +320,10 @@ export async function registerForEvent(
       }
       return {
         ok: true,
-        registration,
+        registration: toAttendee(registration),
         seatsRemaining: event.seatsRemaining,
         alreadyRegistered: false,
+        cancelToken,
       }
     }
   } catch (error) {

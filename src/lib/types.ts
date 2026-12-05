@@ -1,5 +1,6 @@
 export type {
   Attendee,
+  CancellationLookup,
   Event,
   EventCategory,
   EventInput,

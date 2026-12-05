@@ -1,5 +1,6 @@
 import type {
   Attendee,
+  CancellationLookup,
   Event,
   EventInput,
   EventSort,
@@ -81,10 +82,22 @@ export const api = {
       registration: Attendee
       seatsRemaining: number
       alreadyRegistered: boolean
+      cancelToken: string
     }>(`/api/events/${id}/registrations`, {
       method: "POST",
       body: JSON.stringify(input),
     }),
+
+  cancelLookup: (token: string) =>
+    request<{ cancellation: CancellationLookup }>(
+      `/api/registrations/cancel/${encodeURIComponent(token)}`,
+    ),
+
+  cancelRegistration: (token: string) =>
+    request<{ cancelled: boolean }>(
+      `/api/registrations/cancel/${encodeURIComponent(token)}`,
+      { method: "POST" },
+    ),
 
   session: () =>
     request<{ authenticated: boolean; organizer: Organizer | null }>(
