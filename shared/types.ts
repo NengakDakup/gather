@@ -70,6 +70,45 @@ export interface Inviter {
   name: string
 }
 
+export interface RegistrationTimelinePoint {
+  date: string
+  count: number
+  cumulative: number
+}
+
+export interface OrganizerEventComparisonItem {
+  id: number
+  title: string
+  date: string
+  category: string
+  capacity: number
+  registered: number
+  seatsRemaining: number
+  fillRate: number
+  isPast: boolean
+  isCurrent: boolean
+}
+
+export interface EventAnalytics {
+  event: Event
+  summary: {
+    registered: number
+    capacity: number
+    seatsRemaining: number
+    fillRate: number
+  }
+  registrationsOverTime: RegistrationTimelinePoint[]
+  comparison: {
+    totalEvents: number
+    otherEventCount: number
+    averageFillRate: number | null
+    averageRegistered: number | null
+    fillRateDelta: number | null
+    rankByFillRate: number
+    events: OrganizerEventComparisonItem[]
+  }
+}
+
 /** Any signed-in account. Kept under the original name; role says what it can do. */
 export interface Organizer {
   id: number

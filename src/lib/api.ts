@@ -2,6 +2,7 @@ import type {
   Attendee,
   CancellationLookup,
   Event,
+  EventAnalytics,
   EventInput,
   EventSort,
   EventStatus,
@@ -232,5 +233,10 @@ export const api = {
   attendees: (id: number) =>
     request<{ event: Event; attendees: Attendee[]; waitlist: Attendee[] }>(
       `/api/organizer/events/${id}/attendees`,
+    ),
+
+  eventAnalytics: (id: number) =>
+    request<{ analytics: EventAnalytics }>(
+      `/api/organizer/events/${id}/analytics`,
     ),
 }

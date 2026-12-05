@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   CalendarPlus,
   CheckCircle2,
   Copy,
@@ -16,6 +17,7 @@ import { HACKATHON_BRIEFS, TEAM_ORDER } from "@shared/briefs"
 import { useEffect, useState } from "react"
 import { Navigate, useNavigate } from "react-router-dom"
 
+import { AnalyticsDialog } from "@/components/AnalyticsDialog"
 import { AttendeesDialog } from "@/components/AttendeesDialog"
 import { DateBlock } from "@/components/DateBlock"
 import { EventForm } from "@/components/EventForm"
@@ -64,6 +66,9 @@ export function OrganizerPage() {
 
   const [attendeesOpen, setAttendeesOpen] = useState(false)
   const [attendeesEvent, setAttendeesEvent] = useState<Event | null>(null)
+
+  const [analyticsOpen, setAnalyticsOpen] = useState(false)
+  const [analyticsEvent, setAnalyticsEvent] = useState<Event | null>(null)
 
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Event | null>(null)
@@ -136,6 +141,16 @@ export function OrganizerPage() {
   function openAttendees(event: Event) {
     setAttendeesEvent(event)
     setAttendeesOpen(true)
+  }
+
+  function openAnalytics(event: Event) {
+    setAnalyticsEvent(event)
+    setAnalyticsOpen(true)
+  }
+
+  function handleSelectAnalyticsEvent(eventId: number) {
+    const next = events?.find((item) => item.id === eventId)
+    if (next) setAnalyticsEvent(next)
   }
 
   function openDelete(event: Event) {
@@ -365,6 +380,14 @@ export function OrganizerPage() {
                   <Button
                     variant="ghost"
                     size="sm"
+                    onClick={() => openAnalytics(event)}
+                  >
+                    <BarChart3 className="h-4 w-4" />
+                    Analytics
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => openAttendees(event)}
                   >
                     <Users className="h-4 w-4" />
@@ -540,6 +563,13 @@ export function OrganizerPage() {
         event={attendeesEvent}
         open={attendeesOpen}
         onOpenChange={setAttendeesOpen}
+      />
+
+      <AnalyticsDialog
+        event={analyticsEvent}
+        open={analyticsOpen}
+        onOpenChange={setAnalyticsOpen}
+        onSelectEvent={handleSelectAnalyticsEvent}
       />
 
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
