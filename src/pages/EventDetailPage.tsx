@@ -7,6 +7,7 @@ import {
 import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 
+import { AddToCalendar } from "@/components/AddToCalendar"
 import { RegisterForm } from "@/components/RegisterForm"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -189,6 +190,8 @@ export function EventDetailPage() {
               </div>
             </div>
           </div>
+
+          <AddToCalendar event={event} />
 
           <p className="mt-4 text-sm text-muted-foreground">
             Hosted by{" "}
