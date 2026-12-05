@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { eventSchema, parseBody, participantSchema, registrationSchema } from "./validation"
+import {
+  eventSchema,
+  eventStatusSchema,
+  parseBody,
+  participantSchema,
+  registrationSchema,
+} from "./validation"
 
 const validEvent = {
   title: "Design Systems Meetup",
@@ -28,6 +34,28 @@ describe("eventSchema", () => {
     expect(eventSchema.safeParse({ ...validEvent, capacity: "many" }).success).toBe(
       false,
     )
+  })
+
+  it("defaults status to published and accepts draft", () => {
+    const def = eventSchema.safeParse(validEvent)
+    expect(def.success).toBe(true)
+    if (def.success) expect(def.data.status).toBe("published")
+
+    const draft = eventSchema.safeParse({ ...validEvent, status: "draft" })
+    expect(draft.success).toBe(true)
+    if (draft.success) expect(draft.data.status).toBe("draft")
+
+    expect(
+      eventSchema.safeParse({ ...validEvent, status: "archived" }).success,
+    ).toBe(false)
+  })
+})
+
+describe("eventStatusSchema", () => {
+  it("accepts draft and published only", () => {
+    expect(eventStatusSchema.safeParse({ status: "draft" }).success).toBe(true)
+    expect(eventStatusSchema.safeParse({ status: "published" }).success).toBe(true)
+    expect(eventStatusSchema.safeParse({ status: "hidden" }).success).toBe(false)
   })
 })
 

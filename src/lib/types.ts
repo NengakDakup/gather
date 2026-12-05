@@ -4,6 +4,7 @@ export type {
   EventCategory,
   EventInput,
   EventSort,
+  EventStatus,
   FieldErrors,
   Inviter,
   LabMessage,
@@ -17,4 +18,10 @@ export type {
   TeamId,
 } from "@shared/types"
 
-export { EVENT_CATEGORIES, EVENT_SORTS, ROLES, TEAM_IDS } from "@shared/types"
+export {
+  EVENT_CATEGORIES,
+  EVENT_SORTS,
+  EVENT_STATUSES,
+  ROLES,
+  TEAM_IDS,
+} from "@shared/types"

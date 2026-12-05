@@ -16,6 +16,7 @@ import {
   attendeesToCsv,
   createEvent,
   deleteEvent,
+  duplicateEvent,
   findEvent,
   findEventForOrganizer,
   findRegistrationInviter,
@@ -24,6 +25,7 @@ import {
   listEventsForOrganizer,
   listRegistrationsByEmail,
   registerForEvent,
+  setEventStatus,
   updateEvent,
   type UpdateEventResult,
 } from "./events"
@@ -58,6 +60,7 @@ import {
 import {
   accountSignupSchema,
   eventSchema,
+  eventStatusSchema,
   forgotPasswordSchema,
   loginSchema,
   parseBody,
@@ -575,6 +578,36 @@ app.put("/api/organizer/events/:id", async (c) => {
   }
 
   return c.json({ event: result.event })
+})
+
+app.patch("/api/organizer/events/:id/status", async (c) => {
+  const id = parseId(c.req.param("id"))
+  if (id === null) return c.json({ message: "Event not found." }, 404)
+
+  const parsed = parseBody(eventStatusSchema, await readJson(c))
+  if (!parsed.ok) {
+    return c.json({ message: parsed.message, fields: parsed.fields }, 400)
+  }
+
+  const event = await setEventStatus(
+    c.env.DB,
+    id,
+    c.get("organizer").id,
+    parsed.data.status,
+  )
+  if (!event) return c.json({ message: "Event not found." }, 404)
+
+  return c.json({ event })
+})
+
+app.post("/api/organizer/events/:id/duplicate", async (c) => {
+  const id = parseId(c.req.param("id"))
+  if (id === null) return c.json({ message: "Event not found." }, 404)
+
+  const event = await duplicateEvent(c.env.DB, id, c.get("organizer").id)
+  if (!event) return c.json({ message: "Event not found." }, 404)
+
+  return c.json({ event }, 201)
 })
 
 app.delete("/api/organizer/events/:id", async (c) => {

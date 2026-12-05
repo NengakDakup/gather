@@ -3,7 +3,7 @@ import type {
   Event,
   EventInput,
   EventSort,
-  Inviter,
+  EventStatus,
   MyRegistration,
 } from "@shared/types"
 
@@ -24,6 +24,7 @@ interface EventRow {
   location: string
   category: string
   capacity: number
+  status: EventStatus
   created_at: string
 }
 
@@ -87,10 +88,13 @@ export async function listEvents(
 ): Promise<Event[]> {
   const order = orderBy(options)
   const rows = options.includePast
-    ? await all<EventRowWithCount>(db, `${selectWithCount} ${order}`)
+    ? await all<EventRowWithCount>(
+        db,
+        `${selectWithCount} WHERE e.status = 'published' ${order}`,
+      )
     : await all<EventRowWithCount>(
         db,
-        `${selectWithCount} WHERE e.date >= ? ${order}`,
+        `${selectWithCount} WHERE e.status = 'published' AND e.date >= ? ${order}`,
         new Date().toISOString(),
       )
   return rows.map(toEvent)
@@ -114,7 +118,7 @@ export async function findEvent(
 ): Promise<Event | null> {
   const row = await first<EventRowWithCount>(
     db,
-    `${selectWithCount} WHERE e.id = ?`,
+    `${selectWithCount} WHERE e.id = ? AND e.status = 'published'`,
     id,
   )
   return row ? toEvent(row) : null
@@ -139,11 +143,12 @@ export async function createEvent(
   input: EventInput,
   organizerId: number,
 ): Promise<Event> {
+  const status: EventStatus = input.status ?? "published"
   const result = await run(
     db,
     `INSERT INTO events
-       (organizer_id, title, description, date, location, category, capacity)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+       (organizer_id, title, description, date, location, category, capacity, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     organizerId,
     input.title,
     input.description,
@@ -151,8 +156,13 @@ export async function createEvent(
     input.location,
     input.category,
     input.capacity,
+    status,
   )
-  const event = await findEvent(db, Number(result.meta.last_row_id))
+  const event = await findEventForOrganizer(
+    db,
+    Number(result.meta.last_row_id),
+    organizerId,
+  )
   if (!event) throw new Error("Event was inserted but could not be read back.")
   return event
 }
@@ -182,10 +192,12 @@ export async function updateEvent(
     }
   }
 
+  const status: EventStatus = input.status ?? existing.status
+
   await run(
     db,
     `UPDATE events
-        SET title = ?, description = ?, date = ?, location = ?, category = ?, capacity = ?
+        SET title = ?, description = ?, date = ?, location = ?, category = ?, capacity = ?, status = ?
       WHERE id = ? AND organizer_id = ?`,
     input.title,
     input.description,
@@ -193,6 +205,7 @@ export async function updateEvent(
     input.location,
     input.category,
     input.capacity,
+    status,
     id,
     organizerId,
   )
@@ -200,6 +213,58 @@ export async function updateEvent(
   const event = await findEventForOrganizer(db, id, organizerId)
   if (!event) throw new Error("Event was updated but could not be read back.")
   return { ok: true, event }
+}
+
+export async function setEventStatus(
+  db: D1Database,
+  id: number,
+  organizerId: number,
+  status: EventStatus,
+): Promise<Event | null> {
+  const result = await run(
+    db,
+    "UPDATE events SET status = ? WHERE id = ? AND organizer_id = ?",
+    status,
+    id,
+    organizerId,
+  )
+  if (result.meta.changes === 0) return null
+  return findEventForOrganizer(db, id, organizerId)
+}
+
+const COPY_SUFFIX = " (Copy)"
+const MAX_TITLE_LENGTH = 120
+
+function duplicateTitle(title: string): string {
+  const maxBase = MAX_TITLE_LENGTH - COPY_SUFFIX.length
+  const base = title.length > maxBase ? title.slice(0, maxBase).trimEnd() : title
+  return `${base}${COPY_SUFFIX}`
+}
+
+/**
+ * Duplicates an organizer's event as a fresh draft with zero registrations.
+ */
+export async function duplicateEvent(
+  db: D1Database,
+  id: number,
+  organizerId: number,
+): Promise<Event | null> {
+  const existing = await findEventForOrganizer(db, id, organizerId)
+  if (!existing) return null
+
+  return createEvent(
+    db,
+    {
+      title: duplicateTitle(existing.title),
+      description: existing.description,
+      date: existing.date,
+      location: existing.location,
+      category: existing.category,
+      capacity: existing.capacity,
+      status: "draft",
+    },
+    organizerId,
+  )
 }
 
 export async function deleteEvent(
@@ -301,7 +366,7 @@ export async function registerForEvent(
                 ELSE NULL
               END
         WHERE EXISTS (
-                SELECT 1 FROM events WHERE id = ? AND date >= ?
+                SELECT 1 FROM events WHERE id = ? AND status = 'published' AND date >= ?
               )
           AND (
                 SELECT COUNT(*) FROM registrations WHERE event_id = ?
