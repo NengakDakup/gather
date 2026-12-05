@@ -16,6 +16,7 @@ import type { Attendee, Event } from "@/lib/types"
 
 interface AttendeesDialogProps {
   event: Event | null
+  onSeatReleased: () => void
   open: boolean
   onOpenChange: (open: boolean) => void
 }
@@ -24,16 +25,21 @@ export function AttendeesDialog({
   event,
   open,
   onOpenChange,
+  onSeatReleased,
 }: AttendeesDialogProps) {
   const [result, setResult] = useState<{
     eventId: number
     items: Attendee[]
+    waitlist: Attendee[]
   } | null>(null)
+  const [releasing, setReleasing] = useState(false)
   const [error, setError] = useState("")
   const [reloadKey, setReloadKey] = useState(0)
 
   const attendees =
     event && result && result.eventId === event.id ? result.items : null
+  const waitlist =
+    event && result && result.eventId === event.id ? result.waitlist : []
 
   useEffect(() => {
     if (!open || !event) {
@@ -50,7 +56,11 @@ export function AttendeesDialog({
       .attendees(event.id)
       .then((data) => {
         if (!cancelled) {
-          setResult({ eventId: event.id, items: data.attendees })
+          setResult({
+            eventId: event.id,
+            items: data.attendees,
+            waitlist: data.waitlist,
+          })
         }
       })
       .catch((cause) => {
@@ -67,9 +77,23 @@ export function AttendeesDialog({
     }
   }, [open, event, reloadKey])
 
+  async function release(attendee: Attendee) {
+    if (!event || !window.confirm(`Release the seat reserved for ${attendee.name}?`)) return
+    setReleasing(true)
+    try {
+      await api.releaseSeat(event.id, attendee.id)
+      setReloadKey((k) => k + 1)
+      onSeatReleased()
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "Couldn't release the seat.")
+    } finally {
+      setReleasing(false)
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Attendees</DialogTitle>
           <DialogDescription>
@@ -125,10 +149,27 @@ export function AttendeesDialog({
                 <span className="shrink-0 text-xs text-muted-foreground">
                   {formatShortDate(attendee.created_at)}
                 </span>
+                {event && !event.isPast && (
+                  <Button variant="outline" size="sm" disabled={releasing} onClick={() => void release(attendee)}
+                    aria-label={`Release seat for ${attendee.name}`}>Release</Button>
+                )}
               </li>
             ))}
           </ul>
         ) : null}
+
+        {attendees && (
+          <section>
+            <h3 className="text-sm font-medium">Waitlist ({waitlist.length})</h3>
+            {waitlist.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">No one is waiting.</p> : (
+              <ol className="mt-2 list-decimal space-y-2 pl-6 text-sm">
+                {waitlist.map((person) => (
+                  <li key={person.id}>{person.name} <span className="break-all text-muted-foreground">{person.email}</span></li>
+                ))}
+              </ol>
+            )}
+          </section>
+        )}
 
         {event && attendees && attendees.length > 0 && (
           <div className="flex justify-end">

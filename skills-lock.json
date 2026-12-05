@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "rpi-production-engineering": {
+      "commit": "b90dd72297aeaff11009b0b690f611cda748e505",
+      "computedHash": "72dc1546c0dfeb8cc0689742aeaaf815573d7f965582bf928b6d1e28b33bdfae",
+      "skillPath": "SKILL.md",
+      "source": "maxchichar/rpi-production-engineering",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

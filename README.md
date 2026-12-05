@@ -99,7 +99,7 @@ in `public/_headers`.
 | `npm run build`      | Build the frontend into `dist/`                   |
 | `npm run deploy`     | Build and deploy to Cloudflare Workers            |
 | `npm run typecheck`  | Type-check the whole project                      |
-| `npm test`           | Run unit tests                                    |
+| `npm test`           | Run unit and local D1 integration tests            |
 | `npm run check`      | Typecheck, test, and build                        |
 
 ## API
@@ -110,7 +110,8 @@ in `public/_headers`.
 | GET | `/api/config` | — | Whether the hardened build is active |
 | GET | `/api/events` | — | Upcoming events (`?includePast=true` for all) |
 | GET | `/api/events/:id` | — | One event |
-| POST | `/api/events/:id/registrations` | — | Register (idempotent per event + email) |
+| POST | `/api/events/:id/registrations` | — | Reserve a seat or join the waitlist (once per event and email) |
+| GET | `/api/events/:id/waitlist-status` | guest receipt cookie | Queue position or promotion confirmation |
 | GET | `/api/participants/me` | cookie | Current team brief |
 | POST | `/api/participants` | — | Create or update a team brief |
 | PUT | `/api/participants/me` | cookie | Change name or team |
@@ -123,7 +124,8 @@ in `public/_headers`.
 | POST/GET | `/api/lab/mailboxes` / `mailboxes/messages` | key | Disposable lab inbox (out of scope) |
 | GET/POST | `/api/organizer/events` | session | List / create own events |
 | PUT/DELETE | `/api/organizer/events/:id` | session | Update / delete own event |
-| GET | `/api/organizer/events/:id/attendees` | session | Attendee list |
+| GET | `/api/organizer/events/:id/attendees` | session | Confirmed attendees and ordered waitlist for an owned event |
+| DELETE | `/api/organizer/events/:id/attendees/:registrationId` | session | Release one confirmed seat for an upcoming owned event |
 | GET | `/api/organizer/events/:id/attendees/export` | session | Attendee list as CSV |
 | GET | `/api/organizer/participants` | session | Team briefs and totals |
 
@@ -135,15 +137,17 @@ to find the missing controls. See [docs/security-lab.md](docs/security-lab.md).
 
 Always true, in both builds:
 
-- A registration is a single conditional insert, so the last seat cannot be
-  oversold. A D1 trigger is the second line of defence.
+- Admission checks capacity and saves the seat or waitlist entry in one D1 batch.
+  When a seat is released or capacity increases, D1 promotes waiting guests in
+  arrival order within the same write. Waiting guests can reopen the event page
+  in the browser they used to join and see their position or confirmation.
 - Capacity cannot be edited below the number of people already registered.
 - Accounts have a role; signup creates an attendee, and the organizer area is
   gated on the organizer role.
 - Event registration and organizer access are scoped in SQL, not only in the UI.
 - Repeating a registration returns 200 with `alreadyRegistered: true` instead of
   a misleading error.
-- Repeating a delete returns 200, so a lost response does not look like failure.
+- Repeating an event delete returns 200, so a lost response does not look like failure.
 - SQL is parameterized, React escapes user text, and there is no raw HTML
   rendering.
 - Passwords use PBKDF2-SHA256 with a per-account salt.
@@ -186,6 +190,9 @@ migrations/
   0001_init.sql   Schema, indexes, capacity triggers
   0002_seed.sql   Generated demo data
   0003_accounts_and_recovery.sql  Roles, reset codes, lab mail
+  0004_event_status.sql  Draft and published events
+  0004_event_waitlist.sql  Queue, guest receipts and promotion triggers
+  0005_waitlist_publication.sql  Pause promotions while an event is a draft
 scripts/
   build-seed.mjs  Seed generator
 ```

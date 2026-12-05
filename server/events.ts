@@ -5,12 +5,13 @@ import type {
   EventSort,
   EventStatus,
   MyRegistration,
+  WaitlistStatus,
 } from "@shared/types"
 
 import {
   all,
   first,
-  isUniqueViolation,
+  hashToken,
   run,
   type D1Database,
 } from "./d1"
@@ -181,37 +182,30 @@ export async function updateEvent(
   organizerId: number,
   input: EventInput,
 ): Promise<UpdateEventResult> {
-  const existing = await findEventForOrganizer(db, id, organizerId)
-  if (!existing) return { ok: false, reason: "not_found" }
-
-  if (input.capacity < existing.registered) {
-    return {
-      ok: false,
-      reason: "capacity_below_registrations",
-      registered: existing.registered,
-    }
-  }
-
-  const status: EventStatus = input.status ?? existing.status
-
-  await run(
+  const result = await run(
     db,
     `UPDATE events
-        SET title = ?, description = ?, date = ?, location = ?, category = ?, capacity = ?, status = ?
-      WHERE id = ? AND organizer_id = ?`,
+        SET title = ?, description = ?, date = ?, location = ?, category = ?, capacity = ?,
+            status = COALESCE(?, status)
+      WHERE id = ? AND organizer_id = ?
+        AND ? >= (SELECT COUNT(*) FROM registrations WHERE event_id = events.id)`,
     input.title,
     input.description,
     input.date,
     input.location,
     input.category,
     input.capacity,
-    status,
+    input.status ?? null,
     id,
     organizerId,
+    input.capacity,
   )
 
   const event = await findEventForOrganizer(db, id, organizerId)
-  if (!event) throw new Error("Event was updated but could not be read back.")
+  if (!event) return { ok: false, reason: "not_found" }
+  if (!result.meta.changes) {
+    return { ok: false, reason: "capacity_below_registrations", registered: event.registered }
+  }
   return { ok: true, event }
 }
 
@@ -281,112 +275,94 @@ export async function deleteEvent(
   return result.meta.changes > 0
 }
 
-export type RegisterResult =
-  | {
-      ok: true
-      registration: Attendee
-      seatsRemaining: number
-      alreadyRegistered: boolean
-    }
-  | { ok: false; reason: "not_found" | "event_past" | "full" }
+const queuePosition = `
+  (SELECT COUNT(*) FROM event_waitlist ahead
+    WHERE ahead.event_id = w.event_id AND ahead.registration_id IS NULL AND ahead.id <= w.id)
+`
 
-async function existingRegistration(
-  db: D1Database,
-  eventId: number,
-  email: string,
-): Promise<RegisterResult> {
-  const registration = await first<Attendee>(
-    db,
-    "SELECT * FROM registrations WHERE event_id = ? AND email = ?",
-    eventId,
-    email,
+export async function waitlistStatus(db: D1Database, eventId: number, receipt: string) {
+  return first<WaitlistStatus>(db, `
+    SELECT CASE WHEN w.registration_id IS NULL THEN 'waiting' ELSE 'confirmed' END AS status,
+           CASE WHEN w.registration_id IS NULL THEN ${queuePosition} ELSE NULL END AS position
+      FROM event_waitlist w JOIN events e ON e.id = w.event_id
+     WHERE w.event_id = ? AND w.receipt_hash = ? AND e.status = 'published'`,
+    eventId, await hashToken(receipt),
   )
-  if (!registration) {
-    throw new Error("Expected an existing registration but found none.")
-  }
-  const event = await findEvent(db, eventId)
-  if (!event) throw new Error("Event vanished while reading registration.")
+}
 
+type AdmissionRow = Attendee & { status: "confirmed" | "waiting"; seatsRemaining: number }
+
+export async function registerForEvent(
+  db: D1Database, eventId: number, name: string, email: string,
+) {
+  const receipt = crypto.randomUUID()
+  const receiptHash = await hashToken(receipt)
+  const now = new Date().toISOString()
+  // Admission, duplicate detection and the response snapshot share one D1 transaction.
+  const [seat, queue, snapshot] = await db.batch<AdmissionRow>([
+    db.prepare(`
+      INSERT INTO registrations (event_id, name, email)
+      SELECT id, ?, ? FROM events e WHERE id = ? AND status = 'published' AND date >= ?
+        AND (SELECT COUNT(*) FROM registrations WHERE event_id = e.id) < capacity
+      ON CONFLICT(event_id, email) DO NOTHING`).bind(name, email, eventId, now),
+    db.prepare(`
+      INSERT INTO event_waitlist (event_id, name, email, receipt_hash)
+      SELECT id, ?, ?, ? FROM events WHERE id = ? AND status = 'published' AND date >= ?
+        AND NOT EXISTS (SELECT 1 FROM registrations WHERE event_id = ? AND email = ?)
+      ON CONFLICT(event_id, email) DO NOTHING`)
+      .bind(name, email, receiptHash, eventId, now, eventId, email),
+    db.prepare(`
+      SELECT r.id, r.event_id, r.name, r.email, r.created_at,
+             CASE WHEN r.id IS NULL THEN 'waiting' ELSE 'confirmed' END AS status,
+             e.capacity - (SELECT COUNT(*) FROM registrations WHERE event_id = e.id) AS seatsRemaining
+        FROM events e LEFT JOIN registrations r ON r.event_id = e.id AND r.email = ?
+       WHERE e.id = ? AND e.status = 'published' AND e.date >= ?`).bind(email, eventId, now),
+  ])
+  const row = snapshot.results[0]
+  if (!row) {
+    const event = await findEvent(db, eventId)
+    return { ok: false, reason: event ? "event_past" : "not_found" } as const
+  }
+  const { status, seatsRemaining, ...registration } = row
   return {
     ok: true,
-    registration,
-    seatsRemaining: event.seatsRemaining,
-    alreadyRegistered: true,
-  }
+    registration: status === "confirmed" ? registration : null,
+    status,
+    seatsRemaining,
+    alreadyRegistered: !seat.meta.changes && !queue.meta.changes,
+    receipt: queue.meta.changes ? receipt : null,
+  } as const
 }
 
-/**
- * One statement, so a seat can never be oversold: the insert only happens when
- * the event is still in the future and the current count is below capacity.
- */
-export async function registerForEvent(
+export async function releaseSeat(
   db: D1Database,
   eventId: number,
-  name: string,
-  email: string,
-): Promise<RegisterResult> {
-  try {
-    const result = await run(
-      db,
-      `INSERT INTO registrations (event_id, name, email)
-       SELECT ?, ?, ?
-        WHERE EXISTS (
-                SELECT 1 FROM events WHERE id = ? AND status = 'published' AND date >= ?
-              )
-          AND (
-                SELECT COUNT(*) FROM registrations WHERE event_id = ?
-              ) < (
-                SELECT capacity FROM events WHERE id = ?
-              )`,
-      eventId,
-      name,
-      email,
-      eventId,
-      new Date().toISOString(),
-      eventId,
-      eventId,
-    )
-
-    if (result.meta.changes > 0) {
-      const registration = await first<Attendee>(
-        db,
-        "SELECT * FROM registrations WHERE event_id = ? AND email = ?",
-        eventId,
-        email,
-      )
-      const event = await findEvent(db, eventId)
-      if (!registration || !event) {
-        throw new Error("Registration was inserted but could not be read back.")
-      }
-      return {
-        ok: true,
-        registration,
-        seatsRemaining: event.seatsRemaining,
-        alreadyRegistered: false,
-      }
-    }
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      return existingRegistration(db, eventId, email)
-    }
-    throw error
-  }
-
-  const event = await findEvent(db, eventId)
-  if (!event) return { ok: false, reason: "not_found" }
-  if (event.isPast) return { ok: false, reason: "event_past" }
-  return { ok: false, reason: "full" }
-}
-
-export async function listAttendees(
-  db: D1Database,
-  eventId: number,
-): Promise<Attendee[]> {
-  return all<Attendee>(
-    db,
-    "SELECT * FROM registrations WHERE event_id = ? ORDER BY created_at ASC",
-    eventId,
+  registrationId: number,
+  organizerId: number,
+) {
+  const result = await run(db, `
+    DELETE FROM registrations WHERE id = ? AND event_id = ?
+      AND EXISTS (SELECT 1 FROM events WHERE id = ? AND organizer_id = ? AND date >= ?)`,
+    registrationId, eventId, eventId, organizerId, new Date().toISOString(),
   )
+  return result.meta.changes > 0
+}
+
+const attendeeQuery = "SELECT * FROM registrations WHERE event_id = ? ORDER BY created_at, id"
+const waitlistQuery = `
+  SELECT id, event_id, name, email, created_at FROM event_waitlist
+   WHERE event_id = ? AND registration_id IS NULL ORDER BY id`
+
+export async function organizerRoster(db: D1Database, eventId: number) {
+  const [seats, queue] = await db.batch<Attendee>([
+    db.prepare(attendeeQuery).bind(eventId),
+    db.prepare(waitlistQuery).bind(eventId),
+  ])
+  return { attendees: seats.results, waitlist: queue.results }
+}
+
+export async function listAttendees(db: D1Database, eventId: number): Promise<Attendee[]> {
+  return all<Attendee>(db, attendeeQuery, eventId)
 }
 
 export async function listRegistrationsByEmail(

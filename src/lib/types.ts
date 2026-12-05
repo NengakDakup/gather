@@ -1,5 +1,6 @@
 export type {
   Attendee,
+  WaitlistStatus,
   Event,
   EventCategory,
   EventInput,

@@ -1,28 +1,26 @@
-import { Check, Loader2, MailX, TicketX } from "lucide-react"
-import { useState } from "react"
+import { Check, Loader2, MailX } from "lucide-react"
+import { useEffect, useState } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { api, ApiError } from "@/lib/api"
-import type { Event, FieldErrors } from "@/lib/types"
+import type { Event, FieldErrors, WaitlistStatus } from "@/lib/types"
 
 interface RegisterFormProps {
   event: Event
-  onRegistered: (seatsRemaining: number, alreadyRegistered: boolean) => void
   onRefresh: () => void
 }
 
 interface Confirmation {
-  name: string
   email: string
+  waiting: boolean
   alreadyRegistered: boolean
 }
 
 export function RegisterForm({
   event,
-  onRegistered,
   onRefresh,
 }: RegisterFormProps) {
   const [values, setValues] = useState({ name: "", email: "" })
@@ -30,6 +28,35 @@ export function RegisterForm({
   const [message, setMessage] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [confirmed, setConfirmed] = useState<Confirmation | null>(null)
+
+  const [entry, setEntry] = useState<WaitlistStatus | null>(null)
+  const [checkSavedReceipt, setCheckSavedReceipt] = useState(true)
+  const [statusError, setStatusError] = useState(false)
+
+  useEffect(() => {
+    if (!checkSavedReceipt || event.isPast) return
+    let active = true
+    let timer: number
+    async function check() {
+      let retry = true
+      try {
+        const result = await api.waitlistStatus(event.id)
+        if (!active) return
+        setEntry(result.entry)
+        setStatusError(false)
+        retry = result.entry?.status === "waiting"
+      } catch {
+        if (active) setStatusError(true)
+      } finally {
+        if (active && retry) timer = window.setTimeout(check, 15000)
+      }
+    }
+    void check()
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [event.id, event.isPast, checkSavedReceipt, confirmed])
 
   function update(field: "name" | "email", value: string) {
     setValues((current) => ({ ...current, [field]: value }))
@@ -64,10 +91,13 @@ export function RegisterForm({
         name: values.name.trim(),
         email: values.email.trim(),
       })
-      onRegistered(result.seatsRemaining, result.alreadyRegistered)
+      onRefresh()
+      setEntry(null)
+      setStatusError(false)
+      setCheckSavedReceipt(result.status === "waiting" && !result.alreadyRegistered)
       setConfirmed({
-        name: values.name.trim(),
         email: values.email.trim(),
+        waiting: result.status === "waiting",
         alreadyRegistered: result.alreadyRegistered,
       })
       setValues({ name: "", email: "" })
@@ -98,42 +128,37 @@ export function RegisterForm({
     )
   }
 
-  if (event.seatsRemaining <= 0 && !confirmed) {
-    return (
-      <div className="flex flex-col items-center py-6 text-center">
-        <TicketX className="h-7 w-7 text-muted-foreground" />
-        <p className="mt-3 text-sm font-medium">This event is sold out</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Every seat is taken. Check back in case a spot opens up.
-        </p>
-      </div>
-    )
-  }
-
-  if (confirmed) {
+  if (entry || confirmed) {
+    const waiting = entry ? entry.status === "waiting" : confirmed?.waiting
+    let title = "Your seat is confirmed"
+    let detail = `A seat is reserved for ${confirmed?.email}.`
+    if (waiting) {
+      title = "You're on the waitlist"
+      detail = "Seats are offered in the order people joined. This page updates automatically."
+      if (entry?.position) {
+        detail = `You're number ${entry.position} in line. Check this page in this browser for your confirmation.`
+      } else if (confirmed?.alreadyRegistered) {
+        detail = "This email is already in the queue. Check the event page in the browser used to join."
+      }
+    } else if (entry) {
+      title = "A seat opened up. You're confirmed!"
+      detail = "You have been promoted from the waitlist."
+    }
     return (
       <div className="animate-fade-in">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-success/10">
-          <Check className="h-5 w-5 text-success" />
+        <div role="status">
+          <Check className="h-6 w-6 text-success" />
+          <h3 className="mt-3 text-base font-semibold">{title}</h3>
+          <p className="mt-2 text-sm text-muted-foreground">{detail}</p>
         </div>
-        <h3 className="mt-4 text-base font-semibold tracking-tight">
-          {confirmed.alreadyRegistered
-            ? "You're already on the list"
-            : "You're registered"}
-        </h3>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-          {confirmed.alreadyRegistered ? "That email is already saved for " : "Your seat is saved for "}
-          <span className="text-foreground">{confirmed.name}</span> (
-          <span className="text-foreground">{confirmed.email}</span>).
-        </p>
-        {!confirmed.alreadyRegistered && (
-          <Button
-            variant="outline"
-            className="mt-5 w-full"
-            onClick={() => setConfirmed(null)}
-          >
-            Register another person
-          </Button>
+        {statusError && <p role="status" className="mt-2 text-sm">Couldn't refresh your status. Retrying…</p>}
+        {(!waiting || confirmed?.alreadyRegistered) && (
+          <Button variant="outline" className="mt-5 w-full" onClick={() => {
+            setCheckSavedReceipt(false)
+            setEntry(null)
+            setConfirmed(null)
+            setStatusError(false)
+          }}>Register another person</Button>
         )}
       </div>
     )
@@ -141,6 +166,10 @@ export function RegisterForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      {statusError && <p role="status" className="text-sm">Couldn't check your previous waitlist status. Retrying…</p>}
+      {event.seatsRemaining === 0 && (
+        <p className="text-sm text-muted-foreground">Every seat is taken. Join the waitlist and we’ll save you a seat when it’s your turn.</p>
+      )}
       <div className="space-y-1.5">
         <Label htmlFor="name">Your name</Label>
         <Input
@@ -198,7 +227,7 @@ export function RegisterForm({
 
       <Button type="submit" className="w-full" disabled={submitting}>
         {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-        {submitting ? "Reserving…" : "Reserve a seat"}
+        {submitting ? "Submitting…" : event.seatsRemaining === 0 ? "Join waitlist" : "Reserve a seat"}
       </Button>
 
       <p className="text-center text-xs text-muted-foreground">

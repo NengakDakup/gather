@@ -81,7 +81,7 @@ export function EventDetailPage() {
   function refreshEvent() {
     api
       .getEvent(eventId)
-      .then((data) => setEvent(data.event))
+      .then((data) => setEvent((current) => current?.id === data.event.id ? data.event : current))
       .catch(() => {
         // Keep the current view; the user already has an error message.
       })
@@ -221,7 +221,9 @@ export function EventDetailPage() {
         <aside>
           <Card className="lg:sticky lg:top-24">
             <CardHeader className="pb-4">
-              <CardTitle className="text-base">Reserve your seat</CardTitle>
+              <CardTitle className="text-base">
+                {event.seatsRemaining === 0 && !event.isPast ? "Event waitlist" : "Reserve your seat"}
+              </CardTitle>
               <CardDescription>
                 {event.registered} of {event.capacity} seats taken
               </CardDescription>
@@ -233,23 +235,7 @@ export function EventDetailPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <RegisterForm
-                event={event}
-                onRefresh={refreshEvent}
-                onRegistered={(seatsRemaining, alreadyRegistered) =>
-                  setEvent((current) =>
-                    current
-                      ? {
-                          ...current,
-                          seatsRemaining,
-                          registered: alreadyRegistered
-                            ? current.registered
-                            : current.registered + 1,
-                        }
-                      : current,
-                  )
-                }
-              />
+              <RegisterForm key={event.id} event={event} onRefresh={refreshEvent} />
             </CardContent>
           </Card>
         </aside>

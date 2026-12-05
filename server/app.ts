@@ -24,6 +24,9 @@ import {
   listEventsForOrganizer,
   listRegistrationsByEmail,
   registerForEvent,
+  releaseSeat,
+  organizerRoster,
+  waitlistStatus,
   setEventStatus,
   updateEvent,
   type UpdateEventResult,
@@ -186,7 +189,6 @@ app.get("/api/events/:id", async (c) => {
 const registrationErrors = {
   not_found: { status: 404, message: "Event not found." },
   event_past: { status: 409, message: "Registration is closed for this event." },
-  full: { status: 409, message: "This event is full." },
 } as const
 
 app.post("/api/events/:id/registrations", async (c) => {
@@ -209,14 +211,33 @@ app.post("/api/events/:id/registrations", async (c) => {
     return c.json({ message: failure.message }, failure.status)
   }
 
+  if (result.receipt) {
+    setCookie(c, "gather_waitlist", result.receipt, {
+      path: `/api/events/${id}/waitlist-status`,
+      httpOnly: true,
+      secure: new URL(c.req.url).protocol === "https:",
+      sameSite: "Lax",
+      maxAge: 365 * 24 * 60 * 60,
+    })
+  }
+  c.header("Cache-Control", "private, no-store")
   return c.json(
     {
+      status: result.status,
       registration: result.registration,
       seatsRemaining: result.seatsRemaining,
       alreadyRegistered: result.alreadyRegistered,
     },
     result.alreadyRegistered ? 200 : 201,
   )
+})
+
+app.get("/api/events/:id/waitlist-status", async (c) => {
+  const id = parseId(c.req.param("id"))
+  const receipt = getCookie(c, "gather_waitlist")
+  c.header("Cache-Control", "private, no-store")
+  const entry = id && receipt ? await waitlistStatus(c.env.DB, id, receipt) : null
+  return c.json({ entry })
 })
 
 app.get("/api/auth/session", async (c) => {
@@ -581,7 +602,18 @@ app.get("/api/organizer/events/:id/attendees", async (c) => {
   )
   if (!event) return c.json({ message: "Event not found." }, 404)
 
-  return c.json({ event, attendees: await listAttendees(c.env.DB, id) })
+  const roster = await organizerRoster(c.env.DB, id)
+  c.header("Cache-Control", "private, no-store")
+  return c.json({ event, ...roster })
+})
+
+app.delete("/api/organizer/events/:id/attendees/:registrationId", async (c) => {
+  const id = parseId(c.req.param("id"))
+  const registrationId = parseId(c.req.param("registrationId"))
+  if (!id || !registrationId || !await releaseSeat(c.env.DB, id, registrationId, c.get("organizer").id)) {
+    return c.json({ message: "This seat is no longer available to release." }, 404)
+  }
+  return c.json({ released: true })
 })
 
 app.get("/api/organizer/events/:id/attendees/export", async (c) => {

@@ -32,8 +32,8 @@ files are served by Cloudflare Assets, so only `/api/*` wakes the Worker.
 ## Why the data looks the way it does
 
 - **No interactive transactions.** D1 is a single-writer database. The
-  registration path is one conditional `INSERT ... SELECT`, and a trigger is the
-  second line of defence. That removes the check-then-act gap.
+  registration path uses a D1 batch to reserve a seat or record a waitlist entry.
+  Triggers fill released seats in queue order and enforce the capacity limit.
 - **Sessions live in D1.** In-memory sessions vanish when a Worker isolate
   restarts. The cookie holds a random 256-bit token; D1 stores only its SHA-256
   hash.

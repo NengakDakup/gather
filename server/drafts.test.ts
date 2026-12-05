@@ -1,81 +1,8 @@
-import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
-import { DatabaseSync, type SQLInputValue } from "node:sqlite"
-import { beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import app from "./app"
-import type { D1Database, D1PreparedStatement, D1Result, Env } from "./d1"
-
-function createTestD1(): D1Database {
-  const sqlite = new DatabaseSync(":memory:")
-  sqlite.exec("PRAGMA foreign_keys = ON;")
-
-  for (const file of [
-    "migrations/0001_init.sql",
-    "migrations/0003_accounts_and_recovery.sql",
-    "migrations/0004_event_status.sql",
-  ]) {
-    sqlite.exec(readFileSync(resolve(process.cwd(), file), "utf8"))
-  }
-
-  function makeStatement(sql: string, params: SQLInputValue[] = []): D1PreparedStatement {
-    return {
-      bind(...values: unknown[]) {
-        return makeStatement(sql, values as SQLInputValue[])
-      },
-      async first<T = Record<string, unknown>>(column?: string): Promise<T | null> {
-        const row = sqlite.prepare(sql).get(...params) as Record<string, unknown> | undefined
-        if (!row) return null
-        return (column ? row[column] : row) as T
-      },
-      async all<T = Record<string, unknown>>(): Promise<D1Result<T>> {
-        const rows = sqlite.prepare(sql).all(...params) as T[]
-        return {
-          results: rows,
-          success: true,
-          meta: {
-            duration: 0,
-            changes: 0,
-            last_row_id: 0,
-            rows_read: rows.length,
-            rows_written: 0,
-            changed_db: false,
-            size_after: 0,
-          },
-        }
-      },
-      async run<T = Record<string, unknown>>(): Promise<D1Result<T>> {
-        const info = sqlite.prepare(sql).run(...params)
-        return {
-          results: [],
-          success: true,
-          meta: {
-            duration: 0,
-            changes: Number(info.changes),
-            last_row_id: Number(info.lastInsertRowid),
-            rows_read: 0,
-            rows_written: Number(info.changes),
-            changed_db: Number(info.changes) > 0,
-            size_after: 0,
-          },
-        }
-      },
-    }
-  }
-
-  return {
-    prepare(query: string) {
-      return makeStatement(query)
-    },
-    async batch() {
-      throw new Error("batch not implemented in test adapter")
-    },
-    async exec(query: string) {
-      sqlite.exec(query)
-      return { count: 1, duration: 0 }
-    },
-  }
-}
+import type { D1Database, Env } from "./d1"
+import { createTestD1 } from "./test-d1"
 
 async function createSessionCookie(
   db: D1Database,
@@ -99,6 +26,7 @@ async function createSessionCookie(
 }
 
 describe("drafts and event duplication (end-to-end)", () => {
+  let dispose: (() => Promise<void>) | undefined
   let db: D1Database
   let env: Env
   let organizer1Cookie: string
@@ -109,8 +37,12 @@ describe("drafts and event duplication (end-to-end)", () => {
     return app.request(path, init, env)
   }
 
+  afterEach(async () => { await dispose?.() })
+
   beforeEach(async () => {
-    db = createTestD1()
+    const proxy = await createTestD1()
+    dispose = proxy.dispose
+    db = proxy.env.DB
     env = {
       DB: db,
       ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) },
