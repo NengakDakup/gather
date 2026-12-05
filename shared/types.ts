@@ -43,6 +43,8 @@ export interface Event {
   category: string
   capacity: number
   status: EventStatus
+  isPrivate: boolean
+  inviteCode?: string | null
   created_at: string
   organizer_name: string
   organizer_email: string
@@ -145,6 +147,37 @@ export interface LabMessage {
   created_at: string
 }
 
+export interface PrivateInviteEvent {
+  id: number
+  title: string
+  description: string
+  date: string
+  location: string
+  category: string
+  capacity: number
+  organizer_name: string
+  organizer_email: string
+  registered: number
+  seatsRemaining: number
+  isPast: boolean
+}
+
+export interface GuestListEntry {
+  id: number
+  event_id: number
+  email: string
+  created_at: string
+  admitted: boolean
+  admittedAt: string | null
+  attendeeName: string | null
+}
+
+export interface GuestListSummary {
+  invited: number
+  admitted: number
+  remaining: number
+}
+
 export interface EventInput {
   title: string
   description: string
@@ -153,6 +186,7 @@ export interface EventInput {
   category: string
   capacity: number
   status?: EventStatus
+  isPrivate?: boolean
 }
 
 export interface SignupInput {

@@ -18,6 +18,8 @@ interface EventRowWithCount {
   category: string
   capacity: number
   status: EventStatus
+  is_private: number
+  invite_code: string | null
   created_at: string
   organizer_name: string
   organizer_email: string
@@ -50,8 +52,11 @@ export function calculateFillRate(registered: number, capacity: number): number 
 function toEvent(row: EventRowWithCount, now: number): Event {
   const registered = Number(row.registered)
   const capacity = Number(row.capacity)
+  const { is_private, invite_code, ...rest } = row
   return {
-    ...row,
+    ...rest,
+    isPrivate: Boolean(is_private),
+    inviteCode: invite_code,
     capacity,
     registered,
     seatsRemaining: Math.max(0, capacity - registered),

@@ -41,10 +41,22 @@ export const eventSchema = z.object({
   status: z
     .enum(EVENT_STATUSES, { error: "Choose draft or published." })
     .default("published"),
+  isPrivate: z.boolean().optional().default(false),
 })
 
 export const eventStatusSchema = z.object({
   status: z.enum(EVENT_STATUSES, { error: "Choose draft or published." }),
+})
+
+export const guestCheckSchema = z.object({
+  email: emailField,
+})
+
+export const guestListAddSchema = z.object({
+  emails: z
+    .array(emailField)
+    .min(1, "Enter at least one valid email address.")
+    .max(500, "Add up to 500 emails at a time."),
 })
 
 export const registrationSchema = z.object({

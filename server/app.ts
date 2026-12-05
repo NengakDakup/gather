@@ -61,6 +61,15 @@ import {
 } from "./participants"
 import { clearOldRateLimits, consumeRateLimit } from "./rate-limit"
 import {
+  addGuestsToEvent,
+  checkGuestAccess,
+  findPrivateEventByInviteCode,
+  getGuestListForEvent,
+  isValidPrivateInviteCode,
+  registerPrivateGuest,
+  removeGuestFromEvent,
+} from "./private-events"
+import {
   consumeResetCode,
   createResetCode,
   HARDENED_RESET_POLICY,
@@ -71,6 +80,8 @@ import {
   eventSchema,
   eventStatusSchema,
   forgotPasswordSchema,
+  guestCheckSchema,
+  guestListAddSchema,
   loginSchema,
   parseBody,
   participantSchema,
@@ -299,6 +310,90 @@ app.get("/api/events/:id/waitlist-status", async (c) => {
 
 const CANCEL_INVALID_MESSAGE =
   "This cancellation link is invalid or has already been used."
+
+const PRIVATE_INVITE_NOT_FOUND =
+  "This invite link is not valid or the event is unavailable."
+const PRIVATE_GUEST_DENIED =
+  "We couldn't verify that email for this invite. Check with the organizer if you think this is a mistake."
+
+app.get("/api/invites/:code", async (c) => {
+  const code = c.req.param("code")
+  c.header("Cache-Control", "private, no-store")
+  if (!isValidPrivateInviteCode(code)) {
+    return c.json({ message: PRIVATE_INVITE_NOT_FOUND }, 404)
+  }
+
+  const event = await findPrivateEventByInviteCode(c.env.DB, code)
+  if (!event) {
+    return c.json({ message: PRIVATE_INVITE_NOT_FOUND }, 404)
+  }
+  return c.json({ event })
+})
+
+app.post("/api/invites/:code/check", async (c) => {
+  const code = c.req.param("code")
+  c.header("Cache-Control", "private, no-store")
+  if (!isValidPrivateInviteCode(code)) {
+    return c.json({ admitted: false, message: PRIVATE_GUEST_DENIED }, 200)
+  }
+
+  const parsed = parseBody(guestCheckSchema, await readJson(c))
+  if (!parsed.ok) {
+    return c.json({ message: parsed.message, fields: parsed.fields }, 400)
+  }
+
+  const check = await checkGuestAccess(c.env.DB, code, parsed.data.email)
+  if (!check.admitted) {
+    return c.json({ admitted: false, message: PRIVATE_GUEST_DENIED }, 200)
+  }
+
+  return c.json({
+    admitted: true,
+    alreadyRegistered: check.alreadyRegistered,
+  })
+})
+
+app.post("/api/invites/:code/register", async (c) => {
+  const code = c.req.param("code")
+  c.header("Cache-Control", "private, no-store")
+  if (!isValidPrivateInviteCode(code)) {
+    return c.json({ message: PRIVATE_INVITE_NOT_FOUND }, 404)
+  }
+
+  const parsed = parseBody(registrationSchema, await readJson(c))
+  if (!parsed.ok) {
+    return c.json({ message: parsed.message, fields: parsed.fields }, 400)
+  }
+
+  const result = await registerPrivateGuest(
+    c.env.DB,
+    code,
+    parsed.data.name,
+    parsed.data.email,
+  )
+  if (!result.ok) {
+    if (result.reason === "not_found") {
+      return c.json({ message: PRIVATE_INVITE_NOT_FOUND }, 404)
+    }
+    if (result.reason === "not_invited") {
+      return c.json({ message: PRIVATE_GUEST_DENIED }, 403)
+    }
+    if (result.reason === "event_past") {
+      return c.json({ message: "Registration is closed for this event." }, 409)
+    }
+    return c.json({ message: "This event is at full capacity." }, 409)
+  }
+
+  return c.json(
+    {
+      registration: result.registration,
+      seatsRemaining: result.seatsRemaining,
+      alreadyRegistered: result.alreadyRegistered,
+      cancelToken: result.cancelToken,
+    },
+    result.alreadyRegistered ? 200 : 201,
+  )
+})
 
 const cancelTokenPath = "/api/registrations/cancel/:token"
 
@@ -681,6 +776,63 @@ app.delete("/api/organizer/events/:id", async (c) => {
 
   const deleted = await deleteEvent(c.env.DB, id, c.get("organizer").id)
   return c.json({ deleted: true, alreadyGone: !deleted })
+})
+
+app.get("/api/organizer/events/:id/guests", async (c) => {
+  const id = parseId(c.req.param("id"))
+  if (id === null) return c.json({ message: "Event not found." }, 404)
+
+  const event = await findEventForOrganizer(
+    c.env.DB,
+    id,
+    c.get("organizer").id,
+  )
+  if (!event) return c.json({ message: "Event not found." }, 404)
+
+  const data = await getGuestListForEvent(c.env.DB, event)
+  c.header("Cache-Control", "private, no-store")
+  return c.json(data)
+})
+
+app.post("/api/organizer/events/:id/guests", async (c) => {
+  const id = parseId(c.req.param("id"))
+  if (id === null) return c.json({ message: "Event not found." }, 404)
+
+  const event = await findEventForOrganizer(
+    c.env.DB,
+    id,
+    c.get("organizer").id,
+  )
+  if (!event) return c.json({ message: "Event not found." }, 404)
+
+  const parsed = parseBody(guestListAddSchema, await readJson(c))
+  if (!parsed.ok) {
+    return c.json({ message: parsed.message, fields: parsed.fields }, 400)
+  }
+
+  const stats = await addGuestsToEvent(c.env.DB, event.id, parsed.data.emails)
+  const data = await getGuestListForEvent(c.env.DB, event)
+  return c.json({ ...stats, ...data }, 201)
+})
+
+app.delete("/api/organizer/events/:id/guests/:guestId", async (c) => {
+  const id = parseId(c.req.param("id"))
+  const guestId = parseId(c.req.param("guestId"))
+  if (id === null || guestId === null) {
+    return c.json({ message: "Guest not found." }, 404)
+  }
+
+  const event = await findEventForOrganizer(
+    c.env.DB,
+    id,
+    c.get("organizer").id,
+  )
+  if (!event) return c.json({ message: "Event not found." }, 404)
+
+  const removed = await removeGuestFromEvent(c.env.DB, event.id, guestId)
+  if (!removed) return c.json({ message: "Guest not found." }, 404)
+
+  return c.json({ removed: true })
 })
 
 app.get("/api/organizer/events/:id/attendees", async (c) => {

@@ -33,6 +33,7 @@ interface FormValues {
   category: EventCategory
   capacity: string
   status: EventStatus
+  isPrivate: boolean
 }
 
 const emptyValues: FormValues = {
@@ -43,6 +44,7 @@ const emptyValues: FormValues = {
   category: "Community",
   capacity: "20",
   status: "published",
+  isPrivate: false,
 }
 
 function initialValues(event?: Event | null): FormValues {
@@ -55,6 +57,7 @@ function initialValues(event?: Event | null): FormValues {
     category: event.category as EventCategory,
     capacity: String(event.capacity),
     status: event.status,
+    isPrivate: event.isPrivate,
   }
 }
 
@@ -86,7 +89,9 @@ export function EventForm({
     values.date !== baseline.date ||
     values.location !== baseline.location ||
     values.category !== baseline.category ||
-    values.capacity !== baseline.capacity
+    values.capacity !== baseline.capacity ||
+    values.status !== baseline.status ||
+    values.isPrivate !== baseline.isPrivate
 
   useEffect(() => {
     onDirtyChange?.(isDirty)
@@ -148,6 +153,7 @@ export function EventForm({
         category: values.category,
         capacity,
         status: values.status,
+        isPrivate: values.isPrivate,
       })
     } catch (cause) {
       if (cause instanceof ApiError) {
@@ -259,12 +265,33 @@ export function EventForm({
           id="status"
           value={values.status}
           onChange={bind("status")}
-          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:border-ring"
         >
-          <option value="published">Published — visible publicly and open for registration</option>
-          <option value="draft">Draft — private, hidden from public and registration</option>
+          <option value="published">Published — open for registration</option>
+          <option value="draft">Draft — hidden from guests and registration</option>
         </select>
         <FieldError id="status-error" message={errors.status} />
+      </div>
+
+      <div className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3">
+        <input
+          id="isPrivate"
+          type="checkbox"
+          checked={values.isPrivate}
+          onChange={(e) =>
+            setValues((current) => ({ ...current, isPrivate: e.target.checked }))
+          }
+          className="mt-0.5 h-4 w-4 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        <div className="space-y-0.5">
+          <Label htmlFor="isPrivate" className="cursor-pointer">
+            Private event (invite-only)
+          </Label>
+          <p className="text-xs text-muted-foreground">
+            Hidden from public listings and search. Only guests on your email list
+            can register via the event&apos;s private invite link.
+          </p>
+        </div>
       </div>
 
       {message && (

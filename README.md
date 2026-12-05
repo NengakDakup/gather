@@ -196,6 +196,7 @@ migrations/
   0007_referrals.sql  Attendee invitation links and referral tracking
   0008_self_service_cancellation.sql  Private self-service cancellation tokens
   0009_analytics_index.sql  Composite index for per-event analytics
+  0010_private_events.sql  Private invite-only events and guest lists
 scripts/
   build-seed.mjs  Seed generator
 ```
