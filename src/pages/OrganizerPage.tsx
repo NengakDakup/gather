@@ -1,6 +1,9 @@
 import {
   CalendarPlus,
   CheckCircle2,
+  Copy,
+  Eye,
+  EyeOff,
   Loader2,
   LogOut,
   Pencil,
@@ -64,6 +67,7 @@ export function OrganizerPage() {
   const [deleteTarget, setDeleteTarget] = useState<Event | null>(null)
   const [deleteError, setDeleteError] = useState("")
   const [deleting, setDeleting] = useState(false)
+  const [busyEventId, setBusyEventId] = useState<number | null>(null)
 
   async function loadEvents() {
     setLoadError("")
@@ -125,11 +129,54 @@ export function OrganizerPage() {
       setNotice("Event updated.")
     } else {
       await api.createEvent(input)
-      setNotice("Event created.")
+      setNotice(
+        input.status === "draft" ? "Draft saved." : "Event created and published.",
+      )
     }
     setFormOpen(false)
     setEditing(null)
     await loadEvents()
+  }
+
+  async function handleToggleStatus(event: Event) {
+    const nextStatus = event.status === "draft" ? "published" : "draft"
+    setBusyEventId(event.id)
+    setLoadError("")
+    try {
+      await api.setEventStatus(event.id, nextStatus)
+      setNotice(
+        nextStatus === "published"
+          ? `"${event.title}" is now published.`
+          : `"${event.title}" reverted to draft.`,
+      )
+      await loadEvents()
+    } catch (cause) {
+      setLoadError(
+        cause instanceof ApiError
+          ? cause.message
+          : "Couldn't update event status. Please try again.",
+      )
+    } finally {
+      setBusyEventId(null)
+    }
+  }
+
+  async function handleDuplicate(event: Event) {
+    setBusyEventId(event.id)
+    setLoadError("")
+    try {
+      const data = await api.duplicateEvent(event.id)
+      setNotice(`Duplicated as draft: "${data.event.title}".`)
+      await loadEvents()
+    } catch (cause) {
+      setLoadError(
+        cause instanceof ApiError
+          ? cause.message
+          : "Couldn't duplicate the event. Please try again.",
+      )
+    } finally {
+      setBusyEventId(null)
+    }
   }
 
   async function handleDelete() {
@@ -246,11 +293,16 @@ export function OrganizerPage() {
                       <h2 className="truncate text-sm font-semibold tracking-tight">
                         {event.title}
                       </h2>
+                      {event.status === "draft" && (
+                        <Badge variant="warning">Draft</Badge>
+                      )}
                       <Badge variant="muted">{event.category}</Badge>
                       {event.isPast && <Badge variant="muted">Past</Badge>}
-                      {!event.isPast && event.seatsRemaining <= 0 && (
-                        <Badge variant="destructive">Full</Badge>
-                      )}
+                      {event.status === "published" &&
+                        !event.isPast &&
+                        event.seatsRemaining <= 0 && (
+                          <Badge variant="destructive">Full</Badge>
+                        )}
                     </div>
                     <p className="mt-1 truncate text-xs text-muted-foreground">
                       {formatEventDate(event.date)} · {event.location}
@@ -274,7 +326,22 @@ export function OrganizerPage() {
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1 self-end sm:self-auto">
+                <div className="flex shrink-0 flex-wrap items-center gap-1 self-end sm:self-auto">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busyEventId === event.id}
+                    onClick={() => void handleToggleStatus(event)}
+                  >
+                    {busyEventId === event.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : event.status === "draft" ? (
+                      <Eye className="h-4 w-4" />
+                    ) : (
+                      <EyeOff className="h-4 w-4" />
+                    )}
+                    {event.status === "draft" ? "Publish" : "Unpublish"}
+                  </Button>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -282,6 +349,16 @@ export function OrganizerPage() {
                   >
                     <Users className="h-4 w-4" />
                     Attendees
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Duplicate ${event.title}`}
+                    title="Duplicate as draft"
+                    disabled={busyEventId === event.id}
+                    onClick={() => void handleDuplicate(event)}
+                  >
+                    <Copy className="h-4 w-4" />
                   </Button>
                   <Button
                     variant="ghost"

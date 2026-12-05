@@ -3,6 +3,7 @@ import type {
   Event,
   EventInput,
   EventSort,
+  EventStatus,
   FieldErrors,
   LabMessage,
   MyRegistration,
@@ -184,6 +185,17 @@ export const api = {
     request<{ event: Event }>(`/api/organizer/events/${id}`, {
       method: "PUT",
       body: JSON.stringify(input),
+    }),
+
+  setEventStatus: (id: number, status: EventStatus) =>
+    request<{ event: Event }>(`/api/organizer/events/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }),
+
+  duplicateEvent: (id: number) =>
+    request<{ event: Event }>(`/api/organizer/events/${id}/duplicate`, {
+      method: "POST",
     }),
 
   deleteEvent: (id: number) =>

@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { EVENT_CATEGORIES, ROLES, TEAM_IDS } from "@shared/types"
+import { EVENT_CATEGORIES, EVENT_STATUSES, ROLES, TEAM_IDS } from "@shared/types"
 
 const emailField = z
   .string({ error: "Enter your email." })
@@ -38,6 +38,13 @@ export const eventSchema = z.object({
     .int("Capacity must be a whole number.")
     .min(1, "Capacity must be at least 1.")
     .max(10000, "Capacity must be 10,000 or fewer."),
+  status: z
+    .enum(EVENT_STATUSES, { error: "Choose draft or published." })
+    .default("published"),
+})
+
+export const eventStatusSchema = z.object({
+  status: z.enum(EVENT_STATUSES, { error: "Choose draft or published." }),
 })
 
 export const registrationSchema = z.object({

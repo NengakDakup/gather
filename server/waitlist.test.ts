@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { getPlatformProxy, unstable_splitSqlQuery } from "wrangler"
+import { createTestD1 } from "./test-d1"
 
 import app from "./app"
 import { hashToken, type Env } from "./d1"
-import { createEvent, findEvent, listAttendees, organizerRoster, releaseSeat } from "./events"
+import { createEvent, duplicateEvent, findEvent, listAttendees, organizerRoster, releaseSeat } from "./events"
 
 describe("event waitlist on local D1", () => {
   let env: Env
@@ -17,13 +16,9 @@ describe("event waitlist on local D1", () => {
   }
 
   beforeAll(async () => {
-    const proxy = await getPlatformProxy<Env>({ persist: false, remoteBindings: false })
+    const proxy = await createTestD1()
     env = proxy.env
     dispose = proxy.dispose
-    for (const migration of ["0001_init", "0003_accounts_and_recovery", "0004_event_waitlist"]) {
-      const sql = readFileSync(new URL(`../migrations/${migration}.sql`, import.meta.url), "utf8")
-      await env.DB.batch(unstable_splitSqlQuery(sql).map((statement) => env.DB.prepare(statement)))
-    }
     for (const [id, token] of [[1, "test-owner"], [2, "test-other"]] as const) {
       await env.DB.prepare("INSERT INTO organizers (id, name, email, password_hash) VALUES (?, ?, ?, '')")
         .bind(id, token, token + "@example.com").run()
@@ -105,6 +100,27 @@ describe("event waitlist on local D1", () => {
     } finally {
       await env.DB.prepare("DROP TRIGGER fail_test_promotion").run()
     }
+  })
+
+  it("pauses the queue while a draft, leaves copies empty and promotes on republish", async () => {
+    const { id } = await createEvent(env.DB, eventInput, owner)
+    await join(id, "Booked")
+    const waiting = await join(id, "Queued")
+    const cookie = waiting.headers.get("Set-Cookie")!.split(";")[0]
+    const copy = await duplicateEvent(env.DB, id, owner)
+    expect(copy?.status).toBe("draft")
+    expect(await organizerRoster(env.DB, copy!.id)).toEqual({ attendees: [], waitlist: [] })
+
+    await env.DB.prepare("UPDATE events SET status = 'draft', capacity = 2 WHERE id = ?").bind(id).run()
+    expect((await join(id, "Late")).status).toBe(404)
+    const status = await app.request(`/api/events/${id}/waitlist-status`, { headers: { cookie } }, env)
+    expect(await status.json()).toEqual({ entry: null })
+    const roster = await organizerRoster(env.DB, id)
+    expect(roster.waitlist.map(p => p.name)).toEqual(["Queued"])
+    await releaseSeat(env.DB, id, roster.attendees[0].id, owner)
+    expect(await listAttendees(env.DB, id)).toHaveLength(0)
+    await env.DB.prepare("UPDATE events SET status = 'published' WHERE id = ?").bind(id).run()
+    expect((await listAttendees(env.DB, id)).map(p => p.name)).toEqual(["Queued"])
   })
 
   it("closes past events and removes their queue when an event is deleted", async () => {
