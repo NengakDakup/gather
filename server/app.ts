@@ -18,6 +18,7 @@ import {
   deleteEvent,
   findEvent,
   findEventForOrganizer,
+  findRegistrationInviter,
   listAttendees,
   listEvents,
   listEventsForOrganizer,
@@ -26,6 +27,12 @@ import {
   updateEvent,
   type UpdateEventResult,
 } from "./events"
+import {
+  DEV_INVITE_SECRET,
+  inviteExpiryForEvent,
+  signInviteToken,
+  verifyInviteToken,
+} from "./invites"
 import { createMailbox, LAB_MAIL_DOMAIN, readMailbox, sendMail } from "./mail"
 import {
   createOrganizer,
@@ -84,6 +91,10 @@ const apiBodyLimit = bodyLimit({
 
 function isHardened(c: Context<AppEnv>): boolean {
   return c.env.HARDENED !== "false"
+}
+
+function inviteSecret(c: Context<AppEnv>): string {
+  return c.env.INVITE_SECRET?.trim() || DEV_INVITE_SECRET
 }
 
 app.use("*", logger())
@@ -177,7 +188,21 @@ app.get("/api/events/:id", async (c) => {
   const id = parseId(c.req.param("id"))
   const event = id === null ? null : await findEvent(c.env.DB, id)
   if (!event) return c.json({ message: "Event not found." }, 404)
-  return c.json({ event })
+
+  const ref = c.req.query("ref")?.trim()
+  let inviter = null
+  if (ref) {
+    const verified = await verifyInviteToken(ref, event.id, inviteSecret(c))
+    if (verified.ok) {
+      inviter = await findRegistrationInviter(
+        c.env.DB,
+        event.id,
+        verified.registrationId,
+      )
+    }
+  }
+
+  return c.json({ event, inviter })
 })
 
 const registrationErrors = {
@@ -195,22 +220,45 @@ app.post("/api/events/:id/registrations", async (c) => {
     return c.json({ message: parsed.message, fields: parsed.fields }, 400)
   }
 
+  let referredByRegistrationId: number | null = null
+  if (parsed.data.ref) {
+    const verified = await verifyInviteToken(
+      parsed.data.ref,
+      id,
+      inviteSecret(c),
+    )
+    if (verified.ok) {
+      referredByRegistrationId = verified.registrationId
+    }
+  }
+
   const result = await registerForEvent(
     c.env.DB,
     id,
     parsed.data.name,
     parsed.data.email,
+    referredByRegistrationId,
   )
   if (!result.ok) {
     const failure = registrationErrors[result.reason]
     return c.json({ message: failure.message }, failure.status)
   }
 
+  const inviteToken = await signInviteToken(
+    {
+      registrationId: result.registration.id,
+      eventId: id,
+      expiresAt: inviteExpiryForEvent(result.eventDate),
+    },
+    inviteSecret(c),
+  )
+
   return c.json(
     {
       registration: result.registration,
       seatsRemaining: result.seatsRemaining,
       alreadyRegistered: result.alreadyRegistered,
+      inviteToken,
     },
     result.alreadyRegistered ? 200 : 201,
   )

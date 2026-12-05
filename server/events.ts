@@ -3,6 +3,7 @@ import type {
   Event,
   EventInput,
   EventSort,
+  Inviter,
   MyRegistration,
 } from "@shared/types"
 
@@ -219,6 +220,7 @@ export type RegisterResult =
   | {
       ok: true
       registration: Attendee
+      eventDate: string
       seatsRemaining: number
       alreadyRegistered: boolean
     }
@@ -244,26 +246,60 @@ async function existingRegistration(
   return {
     ok: true,
     registration,
+    eventDate: event.date,
     seatsRemaining: event.seatsRemaining,
     alreadyRegistered: true,
   }
 }
 
 /**
+ * Resolves the display name of an inviter from a verified registration ID,
+ * scoped strictly to the event.
+ */
+export async function findRegistrationInviter(
+  db: D1Database,
+  eventId: number,
+  registrationId: number,
+): Promise<Inviter | null> {
+  const row = await first<{ name: string }>(
+    db,
+    "SELECT name FROM registrations WHERE id = ? AND event_id = ?",
+    registrationId,
+    eventId,
+  )
+  return row ? { name: row.name } : null
+}
+
+/**
  * One statement, so a seat can never be oversold: the insert only happens when
  * the event is still in the future and the current count is below capacity.
+ * When a referral registration ID is supplied, it is attached only if that
+ * registration exists for the same event and belongs to a different email.
  */
 export async function registerForEvent(
   db: D1Database,
   eventId: number,
   name: string,
   email: string,
+  referredByRegistrationId: number | null = null,
 ): Promise<RegisterResult> {
   try {
     const result = await run(
       db,
-      `INSERT INTO registrations (event_id, name, email)
-       SELECT ?, ?, ?
+      `INSERT INTO registrations (event_id, name, email, referred_by_registration_id)
+       SELECT ?, ?, ?,
+              CASE
+                WHEN ? IS NOT NULL
+                 AND EXISTS (
+                       SELECT 1
+                         FROM registrations ref
+                        WHERE ref.id = ?
+                          AND ref.event_id = ?
+                          AND ref.email != ?
+                     )
+                THEN ?
+                ELSE NULL
+              END
         WHERE EXISTS (
                 SELECT 1 FROM events WHERE id = ? AND date >= ?
               )
@@ -275,6 +311,11 @@ export async function registerForEvent(
       eventId,
       name,
       email,
+      referredByRegistrationId,
+      referredByRegistrationId,
+      eventId,
+      email,
+      referredByRegistrationId,
       eventId,
       new Date().toISOString(),
       eventId,
@@ -295,6 +336,7 @@ export async function registerForEvent(
       return {
         ok: true,
         registration,
+        eventDate: event.date,
         seatsRemaining: event.seatsRemaining,
         alreadyRegistered: false,
       }
@@ -312,15 +354,36 @@ export async function registerForEvent(
   return { ok: false, reason: "full" }
 }
 
+interface AttendeeRowWithReferrals {
+  id: number
+  event_id: number
+  name: string
+  email: string
+  created_at: string
+  referred_by_registration_id: number | null
+  referral_count: number
+}
+
 export async function listAttendees(
   db: D1Database,
   eventId: number,
 ): Promise<Attendee[]> {
-  return all<Attendee>(
+  const rows = await all<AttendeeRowWithReferrals>(
     db,
-    "SELECT * FROM registrations WHERE event_id = ? ORDER BY created_at ASC",
+    `SELECT r.id, r.event_id, r.name, r.email, r.created_at,
+            r.referred_by_registration_id,
+            (SELECT COUNT(*)
+               FROM registrations child
+              WHERE child.referred_by_registration_id = r.id) AS referral_count
+       FROM registrations r
+      WHERE r.event_id = ?
+      ORDER BY r.created_at ASC`,
     eventId,
   )
+  return rows.map(({ referral_count, ...rest }) => ({
+    ...rest,
+    referralCount: referral_count,
+  }))
 }
 
 export async function listRegistrationsByEmail(
@@ -351,7 +414,7 @@ export function attendeesToCsv(
   attendees: Attendee[],
   neutralizeFormulas: boolean,
 ): string {
-  const header = "id,event_id,name,email,registered_at"
+  const header = "id,event_id,name,email,registered_at,referrals"
   const lines = attendees.map((attendee) =>
     [
       attendee.id,
@@ -359,6 +422,7 @@ export function attendeesToCsv(
       attendee.name,
       attendee.email,
       attendee.created_at,
+      attendee.referralCount ?? 0,
     ]
       .map((value) => csvCell(value, neutralizeFormulas))
       .join(","),

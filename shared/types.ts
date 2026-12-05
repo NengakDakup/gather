@@ -52,6 +52,12 @@ export interface Attendee {
   name: string
   email: string
   created_at: string
+  referred_by_registration_id?: number | null
+  referralCount?: number
+}
+
+export interface Inviter {
+  name: string
 }
 
 /** Any signed-in account. Kept under the original name; role says what it can do. */

@@ -2,10 +2,11 @@ import {
   ArrowLeft,
   CalendarDays,
   MapPin,
+  UserPlus,
   Users,
 } from "lucide-react"
 import { useEffect, useState } from "react"
-import { Link, useParams } from "react-router-dom"
+import { Link, useParams, useSearchParams } from "react-router-dom"
 
 import { RegisterForm } from "@/components/RegisterForm"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -20,7 +21,7 @@ import {
 } from "@/components/ui/card"
 import { api, ApiError } from "@/lib/api"
 import { formatFullDate, seatsLabel } from "@/lib/format"
-import type { Event } from "@/lib/types"
+import type { Event, Inviter } from "@/lib/types"
 
 type Status = "loading" | "ready" | "missing" | "error"
 
@@ -45,8 +46,11 @@ function DetailSkeleton() {
 
 export function EventDetailPage() {
   const { id } = useParams()
+  const [searchParams] = useSearchParams()
+  const refToken = searchParams.get("ref")?.trim() || undefined
   const eventId = Number(id)
   const [event, setEvent] = useState<Event | null>(null)
+  const [inviter, setInviter] = useState<Inviter | null>(null)
   const [status, setStatus] = useState<Status>("loading")
 
   useEffect(() => {
@@ -57,12 +61,14 @@ export function EventDetailPage() {
 
     let cancelled = false
     setStatus("loading")
+    setInviter(null)
 
     api
-      .getEvent(eventId)
+      .getEvent(eventId, refToken)
       .then((data) => {
         if (cancelled) return
         setEvent(data.event)
+        setInviter(data.inviter)
         setStatus("ready")
       })
       .catch((cause) => {
@@ -75,12 +81,15 @@ export function EventDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [eventId])
+  }, [eventId, refToken])
 
   function refreshEvent() {
     api
-      .getEvent(eventId)
-      .then((data) => setEvent(data.event))
+      .getEvent(eventId, refToken)
+      .then((data) => {
+        setEvent(data.event)
+        setInviter(data.inviter)
+      })
       .catch(() => {
         // Keep the current view; the user already has an error message.
       })
@@ -162,6 +171,15 @@ export function EventDetailPage() {
             {event.title}
           </h1>
 
+          {inviter && (
+            <div className="mt-4 inline-flex items-center gap-2 rounded-lg border bg-primary/5 px-3.5 py-2 text-sm text-foreground">
+              <UserPlus className="h-4 w-4 shrink-0 text-primary" />
+              <span>
+                Invited by <span className="font-medium">{inviter.name}</span>
+              </span>
+            </div>
+          )}
+
           <div className="mt-6 grid gap-4 rounded-xl border bg-muted/30 p-4 text-sm sm:grid-cols-3">
             <div className="flex items-start gap-2.5">
               <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
@@ -227,6 +245,7 @@ export function EventDetailPage() {
             <CardContent>
               <RegisterForm
                 event={event}
+                refToken={refToken}
                 onRefresh={refreshEvent}
                 onRegistered={(seatsRemaining, alreadyRegistered) =>
                   setEvent((current) =>

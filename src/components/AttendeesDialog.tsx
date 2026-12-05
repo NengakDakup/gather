@@ -2,6 +2,7 @@ import { Download, Loader2, Users } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -91,7 +92,15 @@ export function AttendeesDialog({
                   {initials(attendee.name)}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{attendee.name}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-sm font-medium">{attendee.name}</p>
+                    {(attendee.referralCount ?? 0) > 0 && (
+                      <Badge variant="muted" className="shrink-0">
+                        {attendee.referralCount}{" "}
+                        {attendee.referralCount === 1 ? "referral" : "referrals"}
+                      </Badge>
+                    )}
+                  </div>
                   <p className="truncate text-xs text-muted-foreground">
                     {attendee.email}
                   </p>
