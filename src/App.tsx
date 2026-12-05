@@ -17,6 +17,7 @@ import { LandingPage } from "@/pages/LandingPage"
 import { LoginPage } from "@/pages/LoginPage"
 import { NotFoundPage } from "@/pages/NotFoundPage"
 import { OrganizerPage } from "@/pages/OrganizerPage"
+import { PrivateInvitePage } from "@/pages/PrivateInvitePage"
 import { SignupPage } from "@/pages/SignupPage"
 
 function ScrollToTop() {
@@ -38,6 +39,7 @@ export default function App() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/events" element={<EventsPage />} />
           <Route path="/events/:id" element={<EventDetailPage />} />
+          <Route path="/invite/:code" element={<PrivateInvitePage />} />
           <Route path="/cancel/:token" element={<CancelPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />

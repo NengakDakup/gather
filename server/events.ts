@@ -17,6 +17,7 @@ import {
   run,
   type D1Database,
 } from "./d1"
+import { createPrivateInviteCode } from "./private-events"
 
 interface EventRow {
   id: number
@@ -28,6 +29,8 @@ interface EventRow {
   category: string
   capacity: number
   status: EventStatus
+  is_private: number
+  invite_code: string | null
   created_at: string
 }
 
@@ -77,9 +80,12 @@ function orderBy(options: ListEventsOptions): string {
   return `ORDER BY ${column} ${direction}, e.id ASC`
 }
 
-function toEvent(row: EventRowWithCount): Event {
+function toEvent(row: EventRowWithCount, includeInviteCode = false): Event {
+  const { is_private, invite_code, ...rest } = row
   return {
-    ...row,
+    ...rest,
+    isPrivate: Boolean(is_private),
+    ...(includeInviteCode ? { inviteCode: invite_code } : {}),
     seatsRemaining: Math.max(0, row.capacity - row.registered),
     isPast: Date.parse(row.date) < Date.now(),
   }
@@ -93,14 +99,14 @@ export async function listEvents(
   const rows = options.includePast
     ? await all<EventRowWithCount>(
         db,
-        `${selectWithCount} WHERE e.status = 'published' ${order}`,
+        `${selectWithCount} WHERE e.status = 'published' AND e.is_private = 0 ${order}`,
       )
     : await all<EventRowWithCount>(
         db,
-        `${selectWithCount} WHERE e.status = 'published' AND e.date >= ? ${order}`,
+        `${selectWithCount} WHERE e.status = 'published' AND e.is_private = 0 AND e.date >= ? ${order}`,
         new Date().toISOString(),
       )
-  return rows.map(toEvent)
+  return rows.map((row) => toEvent(row, false))
 }
 
 export async function listEventsForOrganizer(
@@ -112,7 +118,7 @@ export async function listEventsForOrganizer(
     `${selectWithCount} WHERE e.organizer_id = ? ORDER BY e.date ASC`,
     organizerId,
   )
-  return rows.map(toEvent)
+  return rows.map((row) => toEvent(row, true))
 }
 
 export async function findEvent(
@@ -121,10 +127,10 @@ export async function findEvent(
 ): Promise<Event | null> {
   const row = await first<EventRowWithCount>(
     db,
-    `${selectWithCount} WHERE e.id = ? AND e.status = 'published'`,
+    `${selectWithCount} WHERE e.id = ? AND e.status = 'published' AND e.is_private = 0`,
     id,
   )
-  return row ? toEvent(row) : null
+  return row ? toEvent(row, false) : null
 }
 
 export async function findEventForOrganizer(
@@ -138,7 +144,7 @@ export async function findEventForOrganizer(
     id,
     organizerId,
   )
-  return row ? toEvent(row) : null
+  return row ? toEvent(row, true) : null
 }
 
 export async function createEvent(
@@ -147,11 +153,13 @@ export async function createEvent(
   organizerId: number,
 ): Promise<Event> {
   const status: EventStatus = input.status ?? "published"
+  const isPrivate = input.isPrivate ? 1 : 0
+  const inviteCode = isPrivate ? createPrivateInviteCode() : null
   const result = await run(
     db,
     `INSERT INTO events
-       (organizer_id, title, description, date, location, category, capacity, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (organizer_id, title, description, date, location, category, capacity, status, is_private, invite_code)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     organizerId,
     input.title,
     input.description,
@@ -160,6 +168,8 @@ export async function createEvent(
     input.category,
     input.capacity,
     status,
+    isPrivate,
+    inviteCode,
   )
   const event = await findEventForOrganizer(
     db,
@@ -184,11 +194,18 @@ export async function updateEvent(
   organizerId: number,
   input: EventInput,
 ): Promise<UpdateEventResult> {
+  const isPrivate = input.isPrivate === undefined ? null : input.isPrivate ? 1 : 0
+  const generatedCode = input.isPrivate ? createPrivateInviteCode() : null
   const result = await run(
     db,
     `UPDATE events
         SET title = ?, description = ?, date = ?, location = ?, category = ?, capacity = ?,
-            status = COALESCE(?, status)
+            status = COALESCE(?, status),
+            is_private = COALESCE(?, is_private),
+            invite_code = CASE
+              WHEN COALESCE(?, is_private) = 1 THEN COALESCE(invite_code, ?)
+              ELSE invite_code
+            END
       WHERE id = ? AND organizer_id = ?
         AND ? >= (SELECT COUNT(*) FROM registrations WHERE event_id = events.id)`,
     input.title,
@@ -198,6 +215,9 @@ export async function updateEvent(
     input.category,
     input.capacity,
     input.status ?? null,
+    isPrivate,
+    isPrivate,
+    generatedCode,
     id,
     organizerId,
     input.capacity,
@@ -258,6 +278,7 @@ export async function duplicateEvent(
       category: existing.category,
       capacity: existing.capacity,
       status: "draft",
+      isPrivate: existing.isPrivate,
     },
     organizerId,
   )
@@ -346,7 +367,7 @@ export async function registerForEvent(
                ELSE NULL
              END,
              ?
-        FROM events e WHERE id = ? AND status = 'published' AND date >= ?
+        FROM events e WHERE id = ? AND status = 'published' AND is_private = 0 AND date >= ?
         AND (SELECT COUNT(*) FROM registrations WHERE event_id = e.id) < capacity
       ON CONFLICT(event_id, email) DO NOTHING`).bind(
         name,
@@ -362,7 +383,7 @@ export async function registerForEvent(
       ),
     db.prepare(`
       INSERT INTO event_waitlist (event_id, name, email, receipt_hash)
-      SELECT id, ?, ?, ? FROM events WHERE id = ? AND status = 'published' AND date >= ?
+      SELECT id, ?, ?, ? FROM events WHERE id = ? AND status = 'published' AND is_private = 0 AND date >= ?
         AND NOT EXISTS (SELECT 1 FROM registrations WHERE event_id = ? AND email = ?)
       ON CONFLICT(event_id, email) DO NOTHING`)
       .bind(name, email, receiptHash, eventId, now, eventId, email),
@@ -373,7 +394,7 @@ export async function registerForEvent(
              CASE WHEN r.id IS NULL THEN 'waiting' ELSE 'confirmed' END AS status,
              e.capacity - (SELECT COUNT(*) FROM registrations WHERE event_id = e.id) AS seatsRemaining
         FROM events e LEFT JOIN registrations r ON r.event_id = e.id AND r.email = ?
-       WHERE e.id = ? AND e.status = 'published' AND e.date >= ?`).bind(email, eventId, now),
+       WHERE e.id = ? AND e.status = 'published' AND e.is_private = 0 AND e.date >= ?`).bind(email, eventId, now),
   ])
   const row = snapshot.results[0]
   if (!row) {

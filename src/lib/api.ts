@@ -7,11 +7,14 @@ import type {
   EventSort,
   EventStatus,
   FieldErrors,
+  GuestListEntry,
+  GuestListSummary,
   Inviter,
   LabMessage,
   MyRegistration,
   Organizer,
   Participant,
+  PrivateInviteEvent,
   SignupInput,
   TeamCounts,
   TeamId,
@@ -112,6 +115,28 @@ export const api = {
       `/api/registrations/cancel/${encodeURIComponent(token)}`,
       { method: "POST" },
     ),
+
+  getPrivateInvite: (code: string) =>
+    request<{ event: PrivateInviteEvent }>(
+      `/api/invites/${encodeURIComponent(code)}`,
+    ),
+
+  checkPrivateGuest: (code: string, email: string) =>
+    request<{ admitted: boolean; alreadyRegistered?: boolean; message?: string }>(
+      `/api/invites/${encodeURIComponent(code)}/check`,
+      { method: "POST", body: JSON.stringify({ email }) },
+    ),
+
+  registerPrivateGuest: (code: string, input: { name: string; email: string }) =>
+    request<{
+      registration: Attendee
+      seatsRemaining: number
+      alreadyRegistered: boolean
+      cancelToken: string
+    }>(`/api/invites/${encodeURIComponent(code)}/register`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
 
   session: () =>
     request<{ authenticated: boolean; organizer: Organizer | null }>(
@@ -238,5 +263,30 @@ export const api = {
   eventAnalytics: (id: number) =>
     request<{ analytics: EventAnalytics }>(
       `/api/organizer/events/${id}/analytics`,
+    ),
+
+  eventGuests: (id: number) =>
+    request<{
+      event: Event
+      summary: GuestListSummary
+      guests: GuestListEntry[]
+    }>(`/api/organizer/events/${id}/guests`),
+
+  addEventGuests: (id: number, emails: string[]) =>
+    request<{
+      added: number
+      skipped: number
+      event: Event
+      summary: GuestListSummary
+      guests: GuestListEntry[]
+    }>(`/api/organizer/events/${id}/guests`, {
+      method: "POST",
+      body: JSON.stringify({ emails }),
+    }),
+
+  removeEventGuest: (id: number, guestId: number) =>
+    request<{ removed: boolean }>(
+      `/api/organizer/events/${id}/guests/${guestId}`,
+      { method: "DELETE" },
     ),
 }

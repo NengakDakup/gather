@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  Lock,
   LogOut,
   Pencil,
   Plus,
@@ -21,6 +22,7 @@ import { AnalyticsDialog } from "@/components/AnalyticsDialog"
 import { AttendeesDialog } from "@/components/AttendeesDialog"
 import { DateBlock } from "@/components/DateBlock"
 import { EventForm } from "@/components/EventForm"
+import { GuestListDialog } from "@/components/GuestListDialog"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -69,6 +71,9 @@ export function OrganizerPage() {
 
   const [analyticsOpen, setAnalyticsOpen] = useState(false)
   const [analyticsEvent, setAnalyticsEvent] = useState<Event | null>(null)
+
+  const [guestsOpen, setGuestsOpen] = useState(false)
+  const [guestsEvent, setGuestsEvent] = useState<Event | null>(null)
 
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Event | null>(null)
@@ -146,6 +151,11 @@ export function OrganizerPage() {
   function openAnalytics(event: Event) {
     setAnalyticsEvent(event)
     setAnalyticsOpen(true)
+  }
+
+  function openGuests(event: Event) {
+    setGuestsEvent(event)
+    setGuestsOpen(true)
   }
 
   function handleSelectAnalyticsEvent(eventId: number) {
@@ -331,6 +341,12 @@ export function OrganizerPage() {
                       {event.status === "draft" && (
                         <Badge variant="warning">Draft</Badge>
                       )}
+                      {event.isPrivate && (
+                        <Badge variant="default" className="gap-1">
+                          <Lock className="h-3 w-3" />
+                          Private
+                        </Badge>
+                      )}
                       <Badge variant="muted">{event.category}</Badge>
                       {event.isPast && <Badge variant="muted">Past</Badge>}
                       {event.status === "published" &&
@@ -377,6 +393,16 @@ export function OrganizerPage() {
                     )}
                     {event.status === "draft" ? "Publish" : "Unpublish"}
                   </Button>
+                  {event.isPrivate && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => openGuests(event)}
+                    >
+                      <Lock className="h-4 w-4" />
+                      Guest list
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -570,6 +596,12 @@ export function OrganizerPage() {
         open={analyticsOpen}
         onOpenChange={setAnalyticsOpen}
         onSelectEvent={handleSelectAnalyticsEvent}
+      />
+
+      <GuestListDialog
+        event={guestsEvent}
+        open={guestsOpen}
+        onOpenChange={setGuestsOpen}
       />
 
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
