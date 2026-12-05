@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   CalendarPlus,
+  CalendarX2,
   ClipboardList,
   Users,
 } from "lucide-react"
@@ -8,10 +9,12 @@ import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 
 import { EventCard } from "@/components/EventCard"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { api } from "@/lib/api"
+import { api, ApiError } from "@/lib/api"
 import { useSession } from "@/lib/session"
 import type { Event } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
 const features = [
   {
@@ -34,12 +37,14 @@ const features = [
 function Stat({
   label,
   value,
+  className,
 }: {
   label: string
   value: number | string
+  className?: string
 }) {
   return (
-    <div className="rounded-xl border bg-card px-4 py-3">
+    <div className={cn("rounded-xl border bg-card px-4 py-3", className)}>
       <p className="text-lg font-semibold tracking-tight">{value}</p>
       <p className="mt-0.5 text-xs text-muted-foreground">{label}</p>
     </div>
@@ -52,23 +57,33 @@ export function LandingPage() {
   const home = organizer ? (isOrganizer ? "/organizer" : "/account") : "/signup"
   const homeLabel = isOrganizer ? "Open your dashboard" : "Go to your account"
   const [events, setEvents] = useState<Event[] | null>(null)
+  const [error, setError] = useState("")
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let cancelled = false
+    setEvents(null)
+    setError("")
 
     api
       .listEvents(true)
       .then((data) => {
         if (!cancelled) setEvents(data.events)
       })
-      .catch(() => {
-        if (!cancelled) setEvents([])
+      .catch((cause) => {
+        if (cancelled) return
+        setError(
+          cause instanceof ApiError
+            ? cause.message
+            : "Couldn't load upcoming events.",
+        )
+        setEvents([])
       })
 
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [reloadKey])
 
   const upcoming = events?.filter((event) => !event.isPast) ?? []
   const seatsOpen = upcoming.reduce(
@@ -82,7 +97,7 @@ export function LandingPage() {
 
   return (
     <div className="animate-fade-in">
-      <section className="relative">
+      <section className="relative overflow-x-clip">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -mx-5 bg-[radial-gradient(ellipse_at_top,rgba(94,106,210,0.16),transparent_65%)] sm:-mx-10"
@@ -120,40 +135,86 @@ export function LandingPage() {
             Free to use. Takes about a minute to set up.
           </p>
 
-          {events && events.length > 0 && (
-            <div className="mx-auto mt-9 grid max-w-2xl grid-cols-2 gap-2 sm:grid-cols-3">
-              <Stat label="Upcoming events" value={upcoming.length} />
-              <Stat label="Seats still open" value={seatsOpen} />
-              <Stat label="Registrations" value={registered ?? 0} />
+          {events === null ? (
+            <div
+              className="mx-auto mt-9 grid max-w-2xl grid-cols-2 gap-2 sm:grid-cols-3"
+              aria-hidden="true"
+            >
+              <div className="h-[66px] animate-pulse rounded-xl border bg-muted/40" />
+              <div className="h-[66px] animate-pulse rounded-xl border bg-muted/40" />
+              <div className="col-span-2 h-[66px] animate-pulse rounded-xl border bg-muted/40 sm:col-span-1" />
             </div>
+          ) : (
+            !error &&
+            events.length > 0 && (
+              <div className="mx-auto mt-9 grid max-w-2xl grid-cols-2 gap-2 sm:grid-cols-3">
+                <Stat label="Upcoming events" value={upcoming.length} />
+                <Stat label="Seats still open" value={seatsOpen} />
+                <Stat
+                  label="Registrations"
+                  value={registered ?? 0}
+                  className="col-span-2 sm:col-span-1"
+                />
+              </div>
+            )
           )}
         </div>
       </section>
 
-      {upcoming.length > 0 && (
-        <section className="border-t pt-10">
-          <div className="mb-5 flex items-end justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-semibold tracking-tight">Happening soon</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                A few seats are still open.
-              </p>
-            </div>
-            <Button asChild variant="ghost" size="sm">
-              <Link to="/events">
-                View all
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+      <section className="border-t pt-10">
+        <div className="mb-5 flex items-end justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">Happening soon</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              A few seats are still open.
+            </p>
+          </div>
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/events">
+              View all
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </Button>
+        </div>
+
+        {error ? (
+          <Alert variant="destructive">
+            <AlertDescription className="flex items-center justify-between gap-3">
+              <span>{error}</span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setReloadKey((k) => k + 1)}
+              >
+                Retry
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : events === null ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="h-[248px] animate-pulse rounded-xl border bg-muted/40" />
+            <div className="h-[248px] animate-pulse rounded-xl border bg-muted/40" />
+            <div className="h-[248px] animate-pulse rounded-xl border bg-muted/40" />
+          </div>
+        ) : upcoming.length === 0 ? (
+          <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-12 text-center">
+            <CalendarX2 className="h-7 w-7 text-muted-foreground" />
+            <p className="mt-3 text-sm font-medium">No upcoming events right now</p>
+            <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+              Check back soon or browse past events on the calendar.
+            </p>
+            <Button asChild variant="outline" size="sm" className="mt-4">
+              <Link to="/events">Browse calendar</Link>
             </Button>
           </div>
-
+        ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {upcoming.slice(0, 3).map((event) => (
               <EventCard key={event.id} event={event} />
             ))}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       <section className="mt-14 grid gap-8 border-t pt-12 sm:grid-cols-3">
         {features.map(({ icon: Icon, title, body }) => (

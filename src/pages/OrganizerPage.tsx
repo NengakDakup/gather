@@ -56,6 +56,8 @@ export function OrganizerPage() {
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Event | null>(null)
+  const [formDirty, setFormDirty] = useState(false)
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
 
   const [attendeesOpen, setAttendeesOpen] = useState(false)
   const [attendeesEvent, setAttendeesEvent] = useState<Event | null>(null)
@@ -100,12 +102,31 @@ export function OrganizerPage() {
 
   function openCreate() {
     setEditing(null)
+    setFormDirty(false)
+    setDiscardConfirmOpen(false)
     setFormOpen(true)
   }
 
   function openEdit(event: Event) {
     setEditing(event)
+    setFormDirty(false)
+    setDiscardConfirmOpen(false)
     setFormOpen(true)
+  }
+
+  function closeForm() {
+    setFormOpen(false)
+    setEditing(null)
+    setFormDirty(false)
+    setDiscardConfirmOpen(false)
+  }
+
+  function requestCloseForm() {
+    if (formDirty) {
+      setDiscardConfirmOpen(true)
+      return
+    }
+    closeForm()
   }
 
   function openAttendees(event: Event) {
@@ -127,8 +148,7 @@ export function OrganizerPage() {
       await api.createEvent(input)
       setNotice("Event created.")
     }
-    setFormOpen(false)
-    setEditing(null)
+    closeForm()
     await loadEvents()
   }
 
@@ -378,8 +398,11 @@ export function OrganizerPage() {
       <Dialog
         open={formOpen}
         onOpenChange={(open) => {
-          setFormOpen(open)
-          if (!open) setEditing(null)
+          if (open) {
+            setFormOpen(true)
+          } else {
+            requestCloseForm()
+          }
         }}
       >
         <DialogContent>
@@ -391,12 +414,45 @@ export function OrganizerPage() {
                 : "Add an event to the public calendar."}
             </DialogDescription>
           </DialogHeader>
+          {discardConfirmOpen && (
+            <Alert
+              variant="destructive"
+              role="alertdialog"
+              aria-label="Discard unsaved changes?"
+            >
+              <AlertDescription className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <span>You have unsaved changes. Discard them?</span>
+                <div className="flex shrink-0 gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDiscardConfirmOpen(false)}
+                  >
+                    Keep editing
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    onClick={closeForm}
+                  >
+                    Discard
+                  </Button>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
           <EventForm
             key={editing?.id ?? "new"}
             initial={editing}
             submitLabel={editing ? "Save changes" : "Create event"}
             onSubmit={handleSave}
-            onCancel={() => setFormOpen(false)}
+            onCancel={requestCloseForm}
+            onDirtyChange={(dirty) => {
+              setFormDirty(dirty)
+              if (!dirty) setDiscardConfirmOpen(false)
+            }}
           />
         </DialogContent>
       </Dialog>

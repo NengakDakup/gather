@@ -78,7 +78,10 @@ export function LoginPage() {
       footer={
         <>
           New here?{" "}
-          <Link to="/signup" className="font-medium text-foreground hover:underline">
+          <Link
+            to="/signup"
+            className="rounded-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
             Create an account
           </Link>
         </>
@@ -93,11 +96,23 @@ export function LoginPage() {
             autoComplete="email"
             placeholder="you@example.com"
             value={email}
-            onChange={(inputEvent) => setEmail(inputEvent.target.value)}
+            onChange={(inputEvent) => {
+              setEmail(inputEvent.target.value)
+              if (fields.email) {
+                setFields((current) => {
+                  const next = { ...current }
+                  delete next.email
+                  return next
+                })
+              }
+            }}
             aria-invalid={Boolean(fields.email)}
+            aria-describedby={fields.email ? "login-email-error" : undefined}
           />
           {fields.email && (
-            <p className="text-xs text-destructive">{fields.email}</p>
+            <p id="login-email-error" role="alert" className="text-xs text-destructive">
+              {fields.email}
+            </p>
           )}
         </div>
 
@@ -106,7 +121,7 @@ export function LoginPage() {
             <Label htmlFor="password">Password</Label>
             <Link
               to="/forgot-password"
-              className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+              className="rounded-sm text-xs text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               Forgot password?
             </Link>
@@ -116,11 +131,27 @@ export function LoginPage() {
             type="password"
             autoComplete="current-password"
             value={password}
-            onChange={(inputEvent) => setPassword(inputEvent.target.value)}
+            onChange={(inputEvent) => {
+              setPassword(inputEvent.target.value)
+              if (fields.password) {
+                setFields((current) => {
+                  const next = { ...current }
+                  delete next.password
+                  return next
+                })
+              }
+            }}
             aria-invalid={Boolean(fields.password)}
+            aria-describedby={fields.password ? "login-password-error" : undefined}
           />
           {fields.password && (
-            <p className="text-xs text-destructive">{fields.password}</p>
+            <p
+              id="login-password-error"
+              role="alert"
+              className="text-xs text-destructive"
+            >
+              {fields.password}
+            </p>
           )}
         </div>
 

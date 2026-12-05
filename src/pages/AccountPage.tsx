@@ -40,6 +40,19 @@ function ProfileCard() {
     setFields({})
     setMessage("")
     setSaved(false)
+
+    const clientErrors: FieldErrors = {}
+    if (name.trim().length < 2) {
+      clientErrors.name = "Enter your name."
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      clientErrors.email = "Enter a valid email address."
+    }
+    if (Object.keys(clientErrors).length > 0) {
+      setFields(clientErrors)
+      return
+    }
+
     setSaving(true)
 
     try {
@@ -78,10 +91,29 @@ function ProfileCard() {
               id="profile-name"
               autoComplete="name"
               value={name}
-              onChange={(inputEvent) => setName(inputEvent.target.value)}
+              onChange={(inputEvent) => {
+                setName(inputEvent.target.value)
+                setSaved(false)
+                if (fields.name) {
+                  setFields((current) => {
+                    const next = { ...current }
+                    delete next.name
+                    return next
+                  })
+                }
+              }}
               aria-invalid={Boolean(fields.name)}
+              aria-describedby={fields.name ? "profile-name-error" : undefined}
             />
-            {fields.name && <p className="text-xs text-destructive">{fields.name}</p>}
+            {fields.name && (
+              <p
+                id="profile-name-error"
+                role="alert"
+                className="text-xs text-destructive"
+              >
+                {fields.name}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -91,11 +123,28 @@ function ProfileCard() {
               type="email"
               autoComplete="email"
               value={email}
-              onChange={(inputEvent) => setEmail(inputEvent.target.value)}
+              onChange={(inputEvent) => {
+                setEmail(inputEvent.target.value)
+                setSaved(false)
+                if (fields.email) {
+                  setFields((current) => {
+                    const next = { ...current }
+                    delete next.email
+                    return next
+                  })
+                }
+              }}
               aria-invalid={Boolean(fields.email)}
+              aria-describedby={fields.email ? "profile-email-error" : undefined}
             />
             {fields.email && (
-              <p className="text-xs text-destructive">{fields.email}</p>
+              <p
+                id="profile-email-error"
+                role="alert"
+                className="text-xs text-destructive"
+              >
+                {fields.email}
+              </p>
             )}
           </div>
 
@@ -127,10 +176,12 @@ function SeatsCard() {
     null,
   )
   const [error, setError] = useState("")
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let cancelled = false
     setRegistrations(null)
+    setError("")
     api
       .myRegistrations()
       .then((data) => {
@@ -146,7 +197,7 @@ function SeatsCard() {
     return () => {
       cancelled = true
     }
-  }, [organizer?.email])
+  }, [organizer?.email, reloadKey])
 
   return (
     <Card>
@@ -158,15 +209,28 @@ function SeatsCard() {
       </CardHeader>
       <CardContent>
         {error && (
-          <Alert variant="destructive" className="mb-4">
-            <AlertDescription>{error}</AlertDescription>
+          <Alert variant="destructive">
+            <AlertDescription className="flex items-center justify-between gap-3">
+              <span>{error}</span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setReloadKey((k) => k + 1)}
+              >
+                Retry
+              </Button>
+            </AlertDescription>
           </Alert>
         )}
-        {registrations === null ? (
-          <div className="flex justify-center py-8 text-muted-foreground">
+        {registrations === null && !error ? (
+          <div
+            className="flex justify-center py-8 text-muted-foreground"
+            role="status"
+            aria-label="Loading seats"
+          >
             <Loader2 className="h-5 w-5 animate-spin" />
           </div>
-        ) : registrations.length === 0 ? (
+        ) : !error && registrations && registrations.length === 0 ? (
           <div className="flex flex-col items-center rounded-lg border border-dashed py-10 text-center">
             <Ticket className="h-6 w-6 text-muted-foreground" />
             <p className="mt-3 text-sm font-medium">No seats yet</p>
@@ -174,7 +238,7 @@ function SeatsCard() {
               <Link to="/events">Browse events</Link>
             </Button>
           </div>
-        ) : (
+        ) : !error && registrations && registrations.length > 0 ? (
           <ul className="divide-y rounded-lg border">
             {registrations.map((registration) => {
               const past = Date.parse(registration.event_date) < Date.now()
@@ -182,7 +246,7 @@ function SeatsCard() {
                 <li key={registration.id}>
                   <Link
                     to={`/events/${registration.event_id}`}
-                    className="flex items-center gap-3 px-3 py-3 transition-colors hover:bg-muted/40"
+                    className="flex items-center gap-3 px-3 py-3 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <DateBlock date={registration.event_date} />
                     <div className="min-w-0 flex-1">
@@ -200,7 +264,7 @@ function SeatsCard() {
               )
             })}
           </ul>
-        )}
+        ) : null}
       </CardContent>
     </Card>
   )

@@ -33,6 +33,12 @@ export function RegisterForm({
 
   function update(field: "name" | "email", value: string) {
     setValues((current) => ({ ...current, [field]: value }))
+    setErrors((current) => {
+      if (!current[field]) return current
+      const next = { ...current }
+      delete next[field]
+      return next
+    })
   }
 
   async function handleSubmit(reactEvent: React.FormEvent<HTMLFormElement>) {
@@ -153,7 +159,7 @@ export function RegisterForm({
           }
         />
         {errors.name && (
-          <p id="name-error" className="text-xs text-destructive">
+          <p id="name-error" role="alert" className="text-xs text-destructive">
             {errors.name}
           </p>
         )}
@@ -178,7 +184,7 @@ export function RegisterForm({
           }
         />
         {errors.email && (
-          <p id="email-error" className="text-xs text-destructive">
+          <p id="email-error" role="alert" className="text-xs text-destructive">
             {errors.email}
           </p>
         )}

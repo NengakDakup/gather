@@ -44,6 +44,12 @@ export function SignupPage() {
 
   function update(field: keyof SignupValues, value: string) {
     setValues((current) => ({ ...current, [field]: value }))
+    setFields((current) => {
+      if (!current[field]) return current
+      const next = { ...current }
+      delete next[field]
+      return next
+    })
   }
 
   async function handleSubmit(formEvent: FormEvent<HTMLFormElement>) {
@@ -100,7 +106,10 @@ export function SignupPage() {
       footer={
         <>
           Already have an account?{" "}
-          <Link to="/login" className="font-medium text-foreground hover:underline">
+          <Link
+            to="/login"
+            className="rounded-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
             Sign in
           </Link>
         </>
@@ -116,8 +125,13 @@ export function SignupPage() {
             value={values.name}
             onChange={(inputEvent) => update("name", inputEvent.target.value)}
             aria-invalid={Boolean(fields.name)}
+            aria-describedby={fields.name ? "signup-name-error" : undefined}
           />
-          {fields.name && <p className="text-xs text-destructive">{fields.name}</p>}
+          {fields.name && (
+            <p id="signup-name-error" role="alert" className="text-xs text-destructive">
+              {fields.name}
+            </p>
+          )}
         </div>
 
         <div className="space-y-1.5">
@@ -130,8 +144,13 @@ export function SignupPage() {
             value={values.email}
             onChange={(inputEvent) => update("email", inputEvent.target.value)}
             aria-invalid={Boolean(fields.email)}
+            aria-describedby={fields.email ? "signup-email-error" : undefined}
           />
-          {fields.email && <p className="text-xs text-destructive">{fields.email}</p>}
+          {fields.email && (
+            <p id="signup-email-error" role="alert" className="text-xs text-destructive">
+              {fields.email}
+            </p>
+          )}
         </div>
 
         <div className="space-y-1.5">
@@ -143,11 +162,22 @@ export function SignupPage() {
             value={values.password}
             onChange={(inputEvent) => update("password", inputEvent.target.value)}
             aria-invalid={Boolean(fields.password)}
+            aria-describedby={
+              fields.password ? "signup-password-error" : "signup-password-hint"
+            }
           />
           {fields.password ? (
-            <p className="text-xs text-destructive">{fields.password}</p>
+            <p
+              id="signup-password-error"
+              role="alert"
+              className="text-xs text-destructive"
+            >
+              {fields.password}
+            </p>
           ) : (
-            <p className="text-xs text-muted-foreground">At least 8 characters.</p>
+            <p id="signup-password-hint" className="text-xs text-muted-foreground">
+              At least 8 characters.
+            </p>
           )}
         </div>
 
@@ -162,9 +192,18 @@ export function SignupPage() {
               update("confirmPassword", inputEvent.target.value)
             }
             aria-invalid={Boolean(fields.confirmPassword)}
+            aria-describedby={
+              fields.confirmPassword ? "signup-confirm-password-error" : undefined
+            }
           />
           {fields.confirmPassword && (
-            <p className="text-xs text-destructive">{fields.confirmPassword}</p>
+            <p
+              id="signup-confirm-password-error"
+              role="alert"
+              className="text-xs text-destructive"
+            >
+              {fields.confirmPassword}
+            </p>
           )}
         </div>
 

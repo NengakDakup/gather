@@ -47,7 +47,7 @@ function LinkChips({ links }: { links?: BriefLink[] }) {
           href={link.href}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground"
+          className="inline-flex items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {link.label}
           <ExternalLink className="h-3 w-3" />
@@ -264,7 +264,7 @@ export function TeamBriefDialog() {
                     key={faq.question}
                     className="rounded-lg border bg-card p-4"
                   >
-                    <summary className="cursor-pointer text-sm font-medium marker:text-muted-foreground">
+                    <summary className="cursor-pointer rounded-sm text-sm font-medium marker:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
                       {faq.question}
                     </summary>
                     <p className="mt-2 text-sm leading-6 text-muted-foreground">
@@ -316,6 +316,7 @@ export function TeamBriefDialog() {
                 value={name}
                 onChange={(inputEvent) => setName(inputEvent.target.value)}
                 aria-invalid={Boolean(error) && name.trim().length < 2}
+                aria-describedby={error ? "team-brief-error" : undefined}
               />
             </div>
 
@@ -359,7 +360,7 @@ export function TeamBriefDialog() {
             </div>
 
             {error && (
-              <Alert variant="destructive">
+              <Alert id="team-brief-error" variant="destructive">
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
