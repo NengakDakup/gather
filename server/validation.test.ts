@@ -70,6 +70,18 @@ describe("registrationSchema", () => {
       expect(result.data).toEqual({ name: "Maya Chen", email: "maya@example.com" })
     }
   })
+
+  it("accepts an optional trimmed referral token", () => {
+    const result = registrationSchema.safeParse({
+      name: "Maya Chen",
+      email: "maya@example.com",
+      ref: "  abc123.def456  ",
+    })
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data.ref).toBe("abc123.def456")
+    }
+  })
 })
 
 describe("participantSchema", () => {

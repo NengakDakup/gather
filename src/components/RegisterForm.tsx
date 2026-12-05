@@ -1,4 +1,4 @@
-import { Check, Loader2, MailX } from "lucide-react"
+import { Check, Loader2, MailX, Share2 } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -10,6 +10,7 @@ import type { Event, FieldErrors, WaitlistStatus } from "@/lib/types"
 
 interface RegisterFormProps {
   event: Event
+  refToken?: string
   onRefresh: () => void
 }
 
@@ -17,10 +18,38 @@ interface Confirmation {
   email: string
   waiting: boolean
   alreadyRegistered: boolean
+  inviteToken: string | null
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // Fall through to legacy copy fallback.
+  }
+
+  try {
+    const area = document.createElement("textarea")
+    area.value = text
+    area.setAttribute("readonly", "")
+    area.style.position = "fixed"
+    area.style.opacity = "0"
+    document.body.appendChild(area)
+    area.select()
+    const ok = document.execCommand("copy")
+    document.body.removeChild(area)
+    return ok
+  } catch {
+    return false
+  }
 }
 
 export function RegisterForm({
   event,
+  refToken,
   onRefresh,
 }: RegisterFormProps) {
   const [values, setValues] = useState({ name: "", email: "" })
@@ -28,6 +57,13 @@ export function RegisterForm({
   const [message, setMessage] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [confirmed, setConfirmed] = useState<Confirmation | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(false), 2500)
+    return () => window.clearTimeout(timer)
+  }, [copied])
 
   const [entry, setEntry] = useState<WaitlistStatus | null>(null)
   const [checkSavedReceipt, setCheckSavedReceipt] = useState(true)
@@ -68,6 +104,13 @@ export function RegisterForm({
     })
   }
 
+  async function handleShareInvite() {
+    if (!confirmed?.inviteToken) return
+    const url = `${window.location.origin}/events/${event.id}?ref=${encodeURIComponent(confirmed.inviteToken)}`
+    const ok = await copyText(url)
+    if (ok) setCopied(true)
+  }
+
   async function handleSubmit(reactEvent: React.FormEvent<HTMLFormElement>) {
     reactEvent.preventDefault()
     setMessage("")
@@ -90,6 +133,7 @@ export function RegisterForm({
       const result = await api.register(event.id, {
         name: values.name.trim(),
         email: values.email.trim(),
+        ...(refToken ? { ref: refToken } : {}),
       })
       onRefresh()
       setEntry(null)
@@ -99,7 +143,9 @@ export function RegisterForm({
         email: values.email.trim(),
         waiting: result.status === "waiting",
         alreadyRegistered: result.alreadyRegistered,
+        inviteToken: result.inviteToken,
       })
+      setCopied(false)
       setValues({ name: "", email: "" })
     } catch (cause) {
       if (cause instanceof ApiError) {
@@ -152,14 +198,41 @@ export function RegisterForm({
           <p className="mt-2 text-sm text-muted-foreground">{detail}</p>
         </div>
         {statusError && <p role="status" className="mt-2 text-sm">Couldn't refresh your status. Retrying…</p>}
-        {(!waiting || confirmed?.alreadyRegistered) && (
-          <Button variant="outline" className="mt-5 w-full" onClick={() => {
-            setCheckSavedReceipt(false)
-            setEntry(null)
-            setConfirmed(null)
-            setStatusError(false)
-          }}>Register another person</Button>
-        )}
+        <div className="mt-5 space-y-2">
+          {!waiting && confirmed?.inviteToken && (
+            <Button
+              type="button"
+              className="w-full"
+              onClick={handleShareInvite}
+            >
+              {copied ? (
+                <>
+                  <Check className="h-4 w-4" />
+                  Invite link copied
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-4 w-4" />
+                  Share invite
+                </>
+              )}
+            </Button>
+          )}
+          {(!waiting || confirmed?.alreadyRegistered) && (
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => {
+                setCheckSavedReceipt(false)
+                setEntry(null)
+                setConfirmed(null)
+                setStatusError(false)
+              }}
+            >
+              Register another person
+            </Button>
+          )}
+        </div>
       </div>
     )
   }

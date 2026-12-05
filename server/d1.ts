@@ -44,6 +44,7 @@ export interface Env {
   DB: D1Database
   ASSETS: Fetcher
   HARDENED?: string
+  INVITE_SECRET?: string
 }
 
 export type AppEnv = {

@@ -4,6 +4,7 @@ import type {
   EventInput,
   EventSort,
   EventStatus,
+  Inviter,
   MyRegistration,
   WaitlistStatus,
 } from "@shared/types"
@@ -280,6 +281,24 @@ const queuePosition = `
     WHERE ahead.event_id = w.event_id AND ahead.registration_id IS NULL AND ahead.id <= w.id)
 `
 
+/**
+ * Resolves the display name of an inviter from a verified registration ID,
+ * scoped strictly to the event.
+ */
+export async function findRegistrationInviter(
+  db: D1Database,
+  eventId: number,
+  registrationId: number,
+): Promise<Inviter | null> {
+  const row = await first<{ name: string }>(
+    db,
+    "SELECT name FROM registrations WHERE id = ? AND event_id = ?",
+    registrationId,
+    eventId,
+  )
+  return row ? { name: row.name } : null
+}
+
 export async function waitlistStatus(db: D1Database, eventId: number, receipt: string) {
   return first<WaitlistStatus>(db, `
     SELECT CASE WHEN w.registration_id IS NULL THEN 'waiting' ELSE 'confirmed' END AS status,
@@ -290,10 +309,18 @@ export async function waitlistStatus(db: D1Database, eventId: number, receipt: s
   )
 }
 
-type AdmissionRow = Attendee & { status: "confirmed" | "waiting"; seatsRemaining: number }
+type AdmissionRow = Attendee & {
+  status: "confirmed" | "waiting"
+  seatsRemaining: number
+  eventDate: string
+}
 
 export async function registerForEvent(
-  db: D1Database, eventId: number, name: string, email: string,
+  db: D1Database,
+  eventId: number,
+  name: string,
+  email: string,
+  referredByRegistrationId: number | null = null,
 ) {
   const receipt = crypto.randomUUID()
   const receiptHash = await hashToken(receipt)
@@ -301,10 +328,33 @@ export async function registerForEvent(
   // Admission, duplicate detection and the response snapshot share one D1 transaction.
   const [seat, queue, snapshot] = await db.batch<AdmissionRow>([
     db.prepare(`
-      INSERT INTO registrations (event_id, name, email)
-      SELECT id, ?, ? FROM events e WHERE id = ? AND status = 'published' AND date >= ?
+      INSERT INTO registrations (event_id, name, email, referred_by_registration_id)
+      SELECT id, ?, ?,
+             CASE
+               WHEN ? IS NOT NULL
+                AND EXISTS (
+                      SELECT 1
+                        FROM registrations ref
+                       WHERE ref.id = ?
+                         AND ref.event_id = ?
+                         AND ref.email != ?
+                    )
+               THEN ?
+               ELSE NULL
+             END
+        FROM events e WHERE id = ? AND status = 'published' AND date >= ?
         AND (SELECT COUNT(*) FROM registrations WHERE event_id = e.id) < capacity
-      ON CONFLICT(event_id, email) DO NOTHING`).bind(name, email, eventId, now),
+      ON CONFLICT(event_id, email) DO NOTHING`).bind(
+        name,
+        email,
+        referredByRegistrationId,
+        referredByRegistrationId,
+        eventId,
+        email,
+        referredByRegistrationId,
+        eventId,
+        now,
+      ),
     db.prepare(`
       INSERT INTO event_waitlist (event_id, name, email, receipt_hash)
       SELECT id, ?, ?, ? FROM events WHERE id = ? AND status = 'published' AND date >= ?
@@ -313,6 +363,8 @@ export async function registerForEvent(
       .bind(name, email, receiptHash, eventId, now, eventId, email),
     db.prepare(`
       SELECT r.id, r.event_id, r.name, r.email, r.created_at,
+             r.referred_by_registration_id,
+             e.date AS eventDate,
              CASE WHEN r.id IS NULL THEN 'waiting' ELSE 'confirmed' END AS status,
              e.capacity - (SELECT COUNT(*) FROM registrations WHERE event_id = e.id) AS seatsRemaining
         FROM events e LEFT JOIN registrations r ON r.event_id = e.id AND r.email = ?
@@ -323,10 +375,11 @@ export async function registerForEvent(
     const event = await findEvent(db, eventId)
     return { ok: false, reason: event ? "event_past" : "not_found" } as const
   }
-  const { status, seatsRemaining, ...registration } = row
+  const { status, seatsRemaining, eventDate, ...registration } = row
   return {
     ok: true,
     registration: status === "confirmed" ? registration : null,
+    eventDate,
     status,
     seatsRemaining,
     alreadyRegistered: !seat.meta.changes && !queue.meta.changes,
@@ -348,21 +401,52 @@ export async function releaseSeat(
   return result.meta.changes > 0
 }
 
-const attendeeQuery = "SELECT * FROM registrations WHERE event_id = ? ORDER BY created_at, id"
+interface AttendeeRowWithReferrals {
+  id: number
+  event_id: number
+  name: string
+  email: string
+  created_at: string
+  referred_by_registration_id: number | null
+  referral_count: number
+}
+
+const attendeeQuery = `
+  SELECT r.id, r.event_id, r.name, r.email, r.created_at,
+         r.referred_by_registration_id,
+         (SELECT COUNT(*)
+            FROM registrations child
+           WHERE child.referred_by_registration_id = r.id) AS referral_count
+    FROM registrations r
+   WHERE r.event_id = ?
+   ORDER BY r.created_at, r.id`
+
 const waitlistQuery = `
   SELECT id, event_id, name, email, created_at FROM event_waitlist
    WHERE event_id = ? AND registration_id IS NULL ORDER BY id`
 
+function toAttendee(row: AttendeeRowWithReferrals): Attendee {
+  const { referral_count, ...rest } = row
+  return {
+    ...rest,
+    referralCount: referral_count,
+  }
+}
+
 export async function organizerRoster(db: D1Database, eventId: number) {
-  const [seats, queue] = await db.batch<Attendee>([
+  const [seats, queue] = await db.batch([
     db.prepare(attendeeQuery).bind(eventId),
     db.prepare(waitlistQuery).bind(eventId),
   ])
-  return { attendees: seats.results, waitlist: queue.results }
+  return {
+    attendees: (seats.results as AttendeeRowWithReferrals[]).map(toAttendee),
+    waitlist: queue.results as Attendee[],
+  }
 }
 
 export async function listAttendees(db: D1Database, eventId: number): Promise<Attendee[]> {
-  return all<Attendee>(db, attendeeQuery, eventId)
+  const rows = await all<AttendeeRowWithReferrals>(db, attendeeQuery, eventId)
+  return rows.map(toAttendee)
 }
 
 export async function listRegistrationsByEmail(
@@ -398,7 +482,7 @@ export function csvCell(value: unknown): string {
 }
 
 export function attendeesToCsv(attendees: Attendee[]): string {
-  const header = "id,event_id,name,email,registered_at"
+  const header = "id,event_id,name,email,registered_at,referrals"
   const lines = attendees.map((attendee) =>
     [
       attendee.id,
@@ -406,6 +490,7 @@ export function attendeesToCsv(attendees: Attendee[]): string {
       attendee.name,
       attendee.email,
       attendee.created_at,
+      attendee.referralCount ?? 0,
     ]
       .map(csvCell)
       .join(","),

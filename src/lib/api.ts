@@ -5,6 +5,7 @@ import type {
   EventSort,
   EventStatus,
   FieldErrors,
+  Inviter,
   LabMessage,
   MyRegistration,
   Organizer,
@@ -76,14 +77,20 @@ export const api = {
     return request<{ events: Event[] }>(`/api/events${query ? `?${query}` : ""}`)
   },
 
-  getEvent: (id: number) => request<{ event: Event }>(`/api/events/${id}`),
+  getEvent: (id: number, ref?: string | null) => {
+    const query = ref ? `?ref=${encodeURIComponent(ref)}` : ""
+    return request<{ event: Event; inviter: Inviter | null }>(
+      `/api/events/${id}${query}`,
+    )
+  },
 
-  register: (id: number, input: { name: string; email: string }) =>
+  register: (id: number, input: { name: string; email: string; ref?: string }) =>
     request<{
       status: "confirmed" | "waiting"
       registration: Attendee | null
       seatsRemaining: number
       alreadyRegistered: boolean
+      inviteToken: string
     }>(`/api/events/${id}/registrations`, {
       method: "POST",
       body: JSON.stringify(input),

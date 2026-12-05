@@ -54,6 +54,12 @@ export const registrationSchema = z.object({
     .min(2, "Name must be at least 2 characters.")
     .max(80, "Name must be 80 characters or fewer."),
   email: emailField,
+  ref: z
+    .string()
+    .trim()
+    .max(512)
+    .optional()
+    .transform((value) => (value ? value : undefined)),
 })
 
 export const signupSchema = z.object({

@@ -7,6 +7,7 @@ export type {
   EventSort,
   EventStatus,
   FieldErrors,
+  Inviter,
   LabMessage,
   MyRegistration,
   Organizer,
