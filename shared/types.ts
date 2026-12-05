@@ -87,6 +87,17 @@ export interface MyRegistration {
   created_at: string
 }
 
+/**
+ * The non-personal details shown on the cancellation page before an attendee
+ * confirms. Deliberately no names, emails, or other attendees' data.
+ */
+export interface CancellationLookup {
+  eventId: number
+  eventTitle: string
+  eventDate: string
+  eventLocation: string
+}
+
 export interface LabMessage {
   id: number
   to_address: string

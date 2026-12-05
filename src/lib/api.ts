@@ -1,5 +1,6 @@
 import type {
   Attendee,
+  CancellationLookup,
   Event,
   EventInput,
   EventSort,
@@ -90,7 +91,8 @@ export const api = {
       registration: Attendee | null
       seatsRemaining: number
       alreadyRegistered: boolean
-      inviteToken: string
+      inviteToken: string | null
+      cancelToken: string | null
     }>(`/api/events/${id}/registrations`, {
       method: "POST",
       body: JSON.stringify(input),
@@ -98,6 +100,17 @@ export const api = {
 
   waitlistStatus: (id: number) =>
     request<{ entry: WaitlistStatus | null }>(`/api/events/${id}/waitlist-status`),
+
+  cancelLookup: (token: string) =>
+    request<{ cancellation: CancellationLookup }>(
+      `/api/registrations/cancel/${encodeURIComponent(token)}`,
+    ),
+
+  cancelRegistration: (token: string) =>
+    request<{ cancelled: boolean }>(
+      `/api/registrations/cancel/${encodeURIComponent(token)}`,
+      { method: "POST" },
+    ),
 
   session: () =>
     request<{ authenticated: boolean; organizer: Organizer | null }>(

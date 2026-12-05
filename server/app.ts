@@ -13,6 +13,11 @@ import {
 } from "./auth"
 import type { AppEnv } from "./d1"
 import {
+  cancelRegistration,
+  isValidCancelToken,
+  lookupCancellation,
+} from "./cancellations"
+import {
   attendeesToCsv,
   createEvent,
   deleteEvent,
@@ -277,6 +282,7 @@ app.post("/api/events/:id/registrations", async (c) => {
       seatsRemaining: result.seatsRemaining,
       alreadyRegistered: result.alreadyRegistered,
       inviteToken,
+      cancelToken: result.cancelToken,
     },
     result.alreadyRegistered ? 200 : 201,
   )
@@ -288,6 +294,41 @@ app.get("/api/events/:id/waitlist-status", async (c) => {
   c.header("Cache-Control", "private, no-store")
   const entry = id && receipt ? await waitlistStatus(c.env.DB, id, receipt) : null
   return c.json({ entry })
+})
+
+const CANCEL_INVALID_MESSAGE =
+  "This cancellation link is invalid or has already been used."
+
+const cancelTokenPath = "/api/registrations/cancel/:token"
+
+// Preview only: reading the page must never release a seat, or a link preview
+// or browser prefetch could cancel someone's registration by accident.
+app.get(cancelTokenPath, async (c) => {
+  const token = c.req.param("token")
+  if (!isValidCancelToken(token)) {
+    return c.json({ message: CANCEL_INVALID_MESSAGE }, 404)
+  }
+
+  const cancellation = await lookupCancellation(c.env.DB, token)
+  if (!cancellation) {
+    return c.json({ message: CANCEL_INVALID_MESSAGE }, 404)
+  }
+  return c.json({ cancellation })
+})
+
+// Releasing the seat is a POST so it only happens on an explicit action. The
+// delete is keyed on the token hash, so it removes exactly one registration.
+app.post(cancelTokenPath, async (c) => {
+  const token = c.req.param("token")
+  if (!isValidCancelToken(token)) {
+    return c.json({ message: CANCEL_INVALID_MESSAGE }, 404)
+  }
+
+  const cancelled = await cancelRegistration(c.env.DB, token)
+  if (!cancelled) {
+    return c.json({ message: CANCEL_INVALID_MESSAGE }, 404)
+  }
+  return c.json({ cancelled: true })
 })
 
 app.get("/api/auth/session", async (c) => {

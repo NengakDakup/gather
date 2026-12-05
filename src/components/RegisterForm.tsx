@@ -1,4 +1,4 @@
-import { Check, Loader2, MailX, Share2 } from "lucide-react"
+import { Check, Copy, Loader2, MailX, Share2 } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -19,6 +19,7 @@ interface Confirmation {
   waiting: boolean
   alreadyRegistered: boolean
   inviteToken: string | null
+  cancelToken: string | null
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -57,13 +58,20 @@ export function RegisterForm({
   const [message, setMessage] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [confirmed, setConfirmed] = useState<Confirmation | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [copiedInvite, setCopiedInvite] = useState(false)
+  const [copiedCancel, setCopiedCancel] = useState(false)
 
   useEffect(() => {
-    if (!copied) return
-    const timer = window.setTimeout(() => setCopied(false), 2500)
+    if (!copiedInvite) return
+    const timer = window.setTimeout(() => setCopiedInvite(false), 2500)
     return () => window.clearTimeout(timer)
-  }, [copied])
+  }, [copiedInvite])
+
+  useEffect(() => {
+    if (!copiedCancel) return
+    const timer = window.setTimeout(() => setCopiedCancel(false), 2000)
+    return () => window.clearTimeout(timer)
+  }, [copiedCancel])
 
   const [entry, setEntry] = useState<WaitlistStatus | null>(null)
   const [checkSavedReceipt, setCheckSavedReceipt] = useState(true)
@@ -108,7 +116,7 @@ export function RegisterForm({
     if (!confirmed?.inviteToken) return
     const url = `${window.location.origin}/events/${event.id}?ref=${encodeURIComponent(confirmed.inviteToken)}`
     const ok = await copyText(url)
-    if (ok) setCopied(true)
+    if (ok) setCopiedInvite(true)
   }
 
   async function handleSubmit(reactEvent: React.FormEvent<HTMLFormElement>) {
@@ -144,8 +152,10 @@ export function RegisterForm({
         waiting: result.status === "waiting",
         alreadyRegistered: result.alreadyRegistered,
         inviteToken: result.inviteToken,
+        cancelToken: result.cancelToken,
       })
-      setCopied(false)
+      setCopiedInvite(false)
+      setCopiedCancel(false)
       setValues({ name: "", email: "" })
     } catch (cause) {
       if (cause instanceof ApiError) {
@@ -160,6 +170,13 @@ export function RegisterForm({
     } finally {
       setSubmitting(false)
     }
+  }
+
+  async function copyCancelLink() {
+    if (!confirmed?.cancelToken) return
+    const url = `${window.location.origin}/cancel/${confirmed.cancelToken}`
+    const ok = await copyText(url)
+    if (ok) setCopiedCancel(true)
   }
 
   if (event.isPast) {
@@ -205,7 +222,7 @@ export function RegisterForm({
               className="w-full"
               onClick={handleShareInvite}
             >
-              {copied ? (
+              {copiedInvite ? (
                 <>
                   <Check className="h-4 w-4" />
                   Invite link copied
@@ -218,6 +235,38 @@ export function RegisterForm({
               )}
             </Button>
           )}
+          {!waiting && confirmed?.cancelToken && (
+            <div className="rounded-lg border bg-muted/30 p-3">
+              <p className="text-xs font-medium">Your private cancellation link</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                Changed your plans? Keep this link to release your seat. Anyone
+                who has it can cancel this registration, so don&apos;t share it.
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <Input
+                  readOnly
+                  aria-label="Cancellation link"
+                  value={`${window.location.origin}/cancel/${confirmed.cancelToken}`}
+                  onFocus={(inputEvent) => inputEvent.currentTarget.select()}
+                  className="text-xs"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => void copyCancelLink()}
+                >
+                  {copiedCancel ? (
+                    <Check className="h-4 w-4" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
+                  {copiedCancel ? "Copied" : "Copy"}
+                </Button>
+              </div>
+            </div>
+          )}
           {(!waiting || confirmed?.alreadyRegistered) && (
             <Button
               variant="outline"
@@ -227,6 +276,8 @@ export function RegisterForm({
                 setEntry(null)
                 setConfirmed(null)
                 setStatusError(false)
+                setCopiedInvite(false)
+                setCopiedCancel(false)
               }}
             >
               Register another person

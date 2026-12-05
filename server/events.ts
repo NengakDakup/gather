@@ -9,6 +9,7 @@ import type {
   WaitlistStatus,
 } from "@shared/types"
 
+import { createCancelToken, hashCancelToken } from "./cancellations"
 import {
   all,
   first,
@@ -324,11 +325,13 @@ export async function registerForEvent(
 ) {
   const receipt = crypto.randomUUID()
   const receiptHash = await hashToken(receipt)
+  const cancelToken = createCancelToken()
+  const cancelTokenHash = await hashCancelToken(cancelToken)
   const now = new Date().toISOString()
   // Admission, duplicate detection and the response snapshot share one D1 transaction.
   const [seat, queue, snapshot] = await db.batch<AdmissionRow>([
     db.prepare(`
-      INSERT INTO registrations (event_id, name, email, referred_by_registration_id)
+      INSERT INTO registrations (event_id, name, email, referred_by_registration_id, cancel_token_hash)
       SELECT id, ?, ?,
              CASE
                WHEN ? IS NOT NULL
@@ -341,7 +344,8 @@ export async function registerForEvent(
                     )
                THEN ?
                ELSE NULL
-             END
+             END,
+             ?
         FROM events e WHERE id = ? AND status = 'published' AND date >= ?
         AND (SELECT COUNT(*) FROM registrations WHERE event_id = e.id) < capacity
       ON CONFLICT(event_id, email) DO NOTHING`).bind(
@@ -352,6 +356,7 @@ export async function registerForEvent(
         eventId,
         email,
         referredByRegistrationId,
+        cancelTokenHash,
         eventId,
         now,
       ),
@@ -376,14 +381,28 @@ export async function registerForEvent(
     return { ok: false, reason: event ? "event_past" : "not_found" } as const
   }
   const { status, seatsRemaining, eventDate, ...registration } = row
+  const alreadyRegistered = !seat.meta.changes && !queue.meta.changes
+
+  // Re-submitting an already-confirmed registration refreshes the cancel token
+  // so the attendee gets a working link rather than a stale one.
+  if (status === "confirmed" && alreadyRegistered) {
+    await run(
+      db,
+      "UPDATE registrations SET cancel_token_hash = ? WHERE id = ?",
+      cancelTokenHash,
+      registration.id,
+    )
+  }
+
   return {
     ok: true,
     registration: status === "confirmed" ? registration : null,
     eventDate,
     status,
     seatsRemaining,
-    alreadyRegistered: !seat.meta.changes && !queue.meta.changes,
+    alreadyRegistered,
     receipt: queue.meta.changes ? receipt : null,
+    cancelToken: status === "confirmed" ? cancelToken : null,
   } as const
 }
 

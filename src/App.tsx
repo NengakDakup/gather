@@ -8,6 +8,7 @@ import {
 
 import { Layout } from "@/components/Layout"
 import { AccountPage } from "@/pages/AccountPage"
+import { CancelPage } from "@/pages/CancelPage"
 import { EventDetailPage } from "@/pages/EventDetailPage"
 import { EventsPage } from "@/pages/EventsPage"
 import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage"
@@ -37,6 +38,7 @@ export default function App() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/events" element={<EventsPage />} />
           <Route path="/events/:id" element={<EventDetailPage />} />
+          <Route path="/cancel/:token" element={<CancelPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
