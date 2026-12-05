@@ -34,7 +34,7 @@ function BriefButton() {
     <button
       type="button"
       onClick={() => openBrief()}
-      className="inline-flex items-center gap-1.5 rounded-md border border-transparent px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:border-border hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-2.5"
+      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-transparent px-1.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-border hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-1.5 sm:px-2.5 sm:text-sm"
     >
       {brief ? (
         <span
@@ -58,23 +58,26 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
-        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-2 px-4 sm:px-5">
+        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-1.5 px-3 sm:gap-2 sm:px-5">
           <Link
             to="/"
-            className="flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex shrink-0 items-center gap-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-2"
           >
             <BrandMark />
             <span className="text-[15px] font-semibold tracking-tight">Gather</span>
           </Link>
 
-          <nav className="flex min-w-0 items-center gap-0.5 sm:gap-1">
+          <nav
+            aria-label="Main"
+            className="flex min-w-0 items-center gap-0.5 sm:gap-1"
+          >
             <NavLink
               to="/events"
               className={({ isActive }) =>
                 cn(
-                  "rounded-md px-2 py-1.5 text-sm transition-colors sm:px-3",
+                  "whitespace-nowrap rounded-md px-1.5 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3 sm:text-sm",
                   isActive
-                    ? "text-foreground"
+                    ? "font-medium text-foreground"
                     : "text-muted-foreground hover:text-foreground",
                 )
               }
@@ -94,7 +97,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 to={organizer.role === "organizer" ? "/organizer" : "/account"}
                 className={({ isActive }) =>
                   cn(
-                    "ml-1 flex items-center gap-2 rounded-md border px-2 py-1.5 text-sm transition-colors sm:px-2.5",
+                    "ml-0.5 flex items-center gap-2 rounded-md border px-1.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:ml-1 sm:px-2.5",
                     isActive
                       ? "border-foreground/20 bg-secondary text-foreground"
                       : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
@@ -114,16 +117,16 @@ export function Layout({ children }: { children: ReactNode }) {
                   to="/login"
                   className={({ isActive }) =>
                     cn(
-                      "hidden rounded-md px-2 py-1.5 text-sm transition-colors sm:block sm:px-3",
+                      "whitespace-nowrap rounded-md px-1.5 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3 sm:text-sm",
                       isActive
-                        ? "text-foreground"
+                        ? "font-medium text-foreground"
                         : "text-muted-foreground hover:text-foreground",
                     )
                   }
                 >
                   Sign in
                 </NavLink>
-                <Button asChild size="sm" className="ml-1">
+                <Button asChild size="sm" className="ml-0.5 h-8 px-2.5 text-xs sm:ml-1 sm:px-3 sm:text-sm">
                   <Link to="/signup">
                     <span className="hidden sm:inline">Get started</span>
                     <span className="sm:hidden">Join</span>
@@ -144,7 +147,10 @@ export function Layout({ children }: { children: ReactNode }) {
           <span>Gather — built for the AIMeetAbuja hackathon.</span>
           <span>
             Cloudflare Workers · D1 · React ·{" "}
-            <Link to="/inbox" className="hover:text-foreground hover:underline">
+            <Link
+              to="/inbox"
+              className="rounded-sm hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
               Lab inbox
             </Link>
           </span>

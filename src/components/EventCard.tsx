@@ -68,7 +68,7 @@ export function EventCard({ event }: { event: Event }) {
             </span>
           </div>
         </div>
-        <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity duration-200 group-hover:opacity-70" />
+        <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity duration-200 group-hover:opacity-70 group-focus-visible:opacity-70" />
       </div>
     </Link>
   )

@@ -1,5 +1,5 @@
 import { Loader2 } from "lucide-react"
-import { useState, type ChangeEvent, type FormEvent } from "react"
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -22,6 +22,7 @@ interface EventFormProps {
   submitLabel: string
   onSubmit: (input: EventInput) => Promise<void>
   onCancel: () => void
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 interface FormValues {
@@ -60,7 +61,7 @@ function initialValues(event?: Event | null): FormValues {
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null
   return (
-    <p id={id} className="text-xs text-destructive">
+    <p id={id} role="alert" className="text-xs text-destructive">
       {message}
     </p>
   )
@@ -71,14 +72,34 @@ export function EventForm({
   submitLabel,
   onSubmit,
   onCancel,
+  onDirtyChange,
 }: EventFormProps) {
-  const [values, setValues] = useState<FormValues>(() => initialValues(initial))
+  const baseline = useMemo(() => initialValues(initial), [initial])
+  const [values, setValues] = useState<FormValues>(baseline)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [message, setMessage] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
+  const isDirty =
+    values.title !== baseline.title ||
+    values.description !== baseline.description ||
+    values.date !== baseline.date ||
+    values.location !== baseline.location ||
+    values.category !== baseline.category ||
+    values.capacity !== baseline.capacity
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty)
+  }, [isDirty, onDirtyChange])
+
   function update(field: keyof FormValues, value: string) {
     setValues((current) => ({ ...current, [field]: value }))
+    setErrors((current) => {
+      if (!current[field]) return current
+      const next = { ...current }
+      delete next[field]
+      return next
+    })
   }
 
   function bind(field: keyof FormValues) {
@@ -218,7 +239,9 @@ export function EventForm({
             id="category"
             value={values.category}
             onChange={bind("category")}
-            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            aria-invalid={Boolean(errors.category)}
+            aria-describedby={errors.category ? "category-error" : undefined}
+            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:border-ring"
           >
             {EVENT_CATEGORIES.map((category) => (
               <option key={category} value={category}>

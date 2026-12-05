@@ -48,6 +48,7 @@ export function EventDetailPage() {
   const eventId = Number(id)
   const [event, setEvent] = useState<Event | null>(null)
   const [status, setStatus] = useState<Status>("loading")
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     if (!Number.isInteger(eventId) || eventId <= 0) {
@@ -75,7 +76,7 @@ export function EventDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [eventId])
+  }, [eventId, reloadKey])
 
   function refreshEvent() {
     api
@@ -92,8 +93,15 @@ export function EventDetailPage() {
     return (
       <div className="mx-auto max-w-md py-20">
         <Alert variant="destructive">
-          <AlertDescription>
-            Couldn't load this event. Please refresh and try again.
+          <AlertDescription className="flex items-center justify-between gap-3">
+            <span>Couldn't load this event. Please try again.</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setReloadKey((k) => k + 1)}
+            >
+              Retry
+            </Button>
           </AlertDescription>
         </Alert>
         <Button asChild variant="outline" className="mt-6">
@@ -198,7 +206,7 @@ export function EventDetailPage() {
             ·{" "}
             <a
               href={`mailto:${event.organizer_email}`}
-              className="underline-offset-2 hover:text-foreground hover:underline"
+              className="rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               {event.organizer_email}
             </a>

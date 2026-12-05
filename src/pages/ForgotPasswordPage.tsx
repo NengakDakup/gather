@@ -84,7 +84,10 @@ export function ForgotPasswordPage() {
   const footer = (
     <>
       Remembered it?{" "}
-      <Link to="/login" className="font-medium text-foreground hover:underline">
+      <Link
+        to="/login"
+        className="rounded-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      >
         Sign in
       </Link>
     </>
@@ -132,12 +135,24 @@ export function ForgotPasswordPage() {
               placeholder={"0".repeat(digits)}
               className="text-center font-mono text-lg tracking-[0.5em]"
               value={code}
-              onChange={(inputEvent) =>
+              onChange={(inputEvent) => {
                 setCode(inputEvent.target.value.replace(/\D/g, ""))
-              }
+                if (fields.code) {
+                  setFields((current) => {
+                    const next = { ...current }
+                    delete next.code
+                    return next
+                  })
+                }
+              }}
               aria-invalid={Boolean(fields.code)}
+              aria-describedby={fields.code ? "reset-code-error" : undefined}
             />
-            {fields.code && <p className="text-xs text-destructive">{fields.code}</p>}
+            {fields.code && (
+              <p id="reset-code-error" role="alert" className="text-xs text-destructive">
+                {fields.code}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -147,13 +162,33 @@ export function ForgotPasswordPage() {
               type="password"
               autoComplete="new-password"
               value={password}
-              onChange={(inputEvent) => setPassword(inputEvent.target.value)}
+              onChange={(inputEvent) => {
+                setPassword(inputEvent.target.value)
+                if (fields.password) {
+                  setFields((current) => {
+                    const next = { ...current }
+                    delete next.password
+                    return next
+                  })
+                }
+              }}
               aria-invalid={Boolean(fields.password)}
+              aria-describedby={
+                fields.password ? "reset-password-error" : "reset-password-hint"
+              }
             />
             {fields.password ? (
-              <p className="text-xs text-destructive">{fields.password}</p>
+              <p
+                id="reset-password-error"
+                role="alert"
+                className="text-xs text-destructive"
+              >
+                {fields.password}
+              </p>
             ) : (
-              <p className="text-xs text-muted-foreground">At least 8 characters.</p>
+              <p id="reset-password-hint" className="text-xs text-muted-foreground">
+                At least 8 characters.
+              </p>
             )}
           </div>
 
@@ -171,7 +206,7 @@ export function ForgotPasswordPage() {
             type="button"
             onClick={() => void requestCode()}
             disabled={submitting}
-            className="w-full text-center text-xs text-muted-foreground hover:text-foreground hover:underline"
+            className="w-full rounded-md py-1 text-center text-xs text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             Send a new code
           </button>
@@ -195,10 +230,24 @@ export function ForgotPasswordPage() {
             autoComplete="email"
             placeholder="you@example.com"
             value={email}
-            onChange={(inputEvent) => setEmail(inputEvent.target.value)}
+            onChange={(inputEvent) => {
+              setEmail(inputEvent.target.value)
+              if (fields.email) {
+                setFields((current) => {
+                  const next = { ...current }
+                  delete next.email
+                  return next
+                })
+              }
+            }}
             aria-invalid={Boolean(fields.email)}
+            aria-describedby={fields.email ? "forgot-email-error" : undefined}
           />
-          {fields.email && <p className="text-xs text-destructive">{fields.email}</p>}
+          {fields.email && (
+            <p id="forgot-email-error" role="alert" className="text-xs text-destructive">
+              {fields.email}
+            </p>
+          )}
         </div>
 
         {message && (

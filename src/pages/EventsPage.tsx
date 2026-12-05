@@ -114,7 +114,7 @@ export function EventsPage() {
             Reserve a seat in a few seconds.
           </p>
         </div>
-        {events && (
+        {events && !error && (
           <p className="text-xs text-muted-foreground">
             {filtered.length} of {events.length}{" "}
             {events.length === 1 ? "event" : "events"}
