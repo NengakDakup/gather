@@ -191,8 +191,11 @@ migrations/
   0002_seed.sql   Generated demo data
   0003_accounts_and_recovery.sql  Roles, reset codes, lab mail
   0004_event_status.sql  Draft and published events
-  0004_event_waitlist.sql  Queue, guest receipts and promotion triggers
-  0005_waitlist_publication.sql  Pause promotions while an event is a draft
+  0005_event_waitlist.sql  Queue, guest receipts and promotion triggers
+  0006_waitlist_publication.sql  Pause promotions while an event is a draft
+  0007_referrals.sql  Attendee invitation links and referral tracking
+  0008_self_service_cancellation.sql  Private self-service cancellation tokens
+  0009_analytics_index.sql  Composite index for per-event analytics
 scripts/
   build-seed.mjs  Seed generator
 ```

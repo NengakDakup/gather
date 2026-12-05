@@ -1,6 +1,7 @@
 import type {
   Event,
   EventAnalytics,
+  EventStatus,
   OrganizerEventComparisonItem,
   RegistrationTimelinePoint,
 } from "@shared/types"
@@ -16,6 +17,7 @@ interface EventRowWithCount {
   location: string
   category: string
   capacity: number
+  status: EventStatus
   created_at: string
   organizer_name: string
   organizer_email: string

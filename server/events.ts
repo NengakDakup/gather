@@ -458,8 +458,8 @@ export async function organizerRoster(db: D1Database, eventId: number) {
     db.prepare(waitlistQuery).bind(eventId),
   ])
   return {
-    attendees: (seats.results as AttendeeRowWithReferrals[]).map(toAttendee),
-    waitlist: queue.results as Attendee[],
+    attendees: (seats.results as unknown as AttendeeRowWithReferrals[]).map(toAttendee),
+    waitlist: queue.results as unknown as Attendee[],
   }
 }
 

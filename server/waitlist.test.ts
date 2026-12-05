@@ -134,4 +134,45 @@ describe("event waitlist on local D1", () => {
     expect((await organizerRoster(env.DB, id)).waitlist).toEqual([])
     expect((await join(id, "Third")).status).toBe(404)
   })
+
+  it("promotes the next waitlisted guest when a confirmed seat is cancelled via self-service link", async () => {
+    const { id } = await createEvent(env.DB, eventInput, owner)
+    const firstRes = await join(id, "First")
+    const firstBody = (await firstRes.json()) as { cancelToken: string | null }
+    expect(firstBody.cancelToken).toBeTruthy()
+
+    const secondRes = await join(id, "Second")
+    const secondCookie = secondRes.headers.get("Set-Cookie")!.split(";")[0]
+    await join(id, "Third")
+
+    // Previewing the cancel link does not release the seat or promote anyone
+    const preview = await app.request(`/api/registrations/cancel/${firstBody.cancelToken}`, {}, env)
+    expect(preview.status).toBe(200)
+    expect((await listAttendees(env.DB, id)).map(p => p.name)).toEqual(["First"])
+
+    // Confirming cancellation frees the seat and promotes Second in FIFO order
+    const cancel = await app.request(
+      `/api/registrations/cancel/${firstBody.cancelToken}`,
+      { method: "POST" },
+      env,
+    )
+    expect(cancel.status).toBe(200)
+    expect(await cancel.json()).toEqual({ cancelled: true })
+
+    const roster = await organizerRoster(env.DB, id)
+    expect(roster.attendees.map(p => p.name)).toEqual(["Second"])
+    expect(roster.waitlist.map(p => p.name)).toEqual(["Third"])
+
+    const status = await app.request(`/api/events/${id}/waitlist-status`, { headers: { cookie: secondCookie } }, env)
+    expect(await status.json()).toEqual({ entry: { status: "confirmed", position: null } })
+
+    // Reusing the same cancel token returns 404 and does not disturb the promoted seat
+    const reuse = await app.request(
+      `/api/registrations/cancel/${firstBody.cancelToken}`,
+      { method: "POST" },
+      env,
+    )
+    expect(reuse.status).toBe(404)
+    expect((await listAttendees(env.DB, id)).map(p => p.name)).toEqual(["Second"])
+  })
 })

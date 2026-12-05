@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 import { beforeEach, describe, expect, it } from "vitest"
@@ -13,18 +13,24 @@ function createTestD1(): D1Database {
   const sqlite = new DatabaseSync(":memory:")
   sqlite.exec("PRAGMA foreign_keys = ON;")
 
-  for (const file of [
-    "migrations/0001_init.sql",
-    "migrations/0003_accounts_and_recovery.sql",
-    "migrations/0004_referrals.sql",
-  ]) {
-    sqlite.exec(readFileSync(resolve(process.cwd(), file), "utf8"))
+  const migrationsDir = resolve(process.cwd(), "migrations")
+  for (const file of readdirSync(migrationsDir).sort()) {
+    if (!file.endsWith(".sql") || file === "0002_seed.sql") continue
+    sqlite.exec(readFileSync(resolve(migrationsDir, file), "utf8"))
   }
 
-  function makeStatement(sql: string, params: SQLInputValue[] = []): D1PreparedStatement {
-    return {
+  type TestStmt = D1PreparedStatement & { _exec: () => Promise<D1Result<unknown>> }
+
+  function makeStatement(sql: string, params: SQLInputValue[] = []): TestStmt {
+    const stmt: TestStmt = {
       bind(...values: unknown[]) {
         return makeStatement(sql, values as SQLInputValue[])
+      },
+      async _exec() {
+        if (/^\s*SELECT\b/i.test(sql)) {
+          return stmt.all()
+        }
+        return stmt.run()
       },
       async first<T = Record<string, unknown>>(column?: string): Promise<T | null> {
         const row = sqlite.prepare(sql).get(...params) as Record<string, unknown> | undefined
@@ -64,14 +70,26 @@ function createTestD1(): D1Database {
         }
       },
     }
+    return stmt
   }
 
   return {
     prepare(query: string) {
       return makeStatement(query)
     },
-    async batch() {
-      throw new Error("batch not implemented in test adapter")
+    async batch<T = Record<string, unknown>>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
+      sqlite.exec("BEGIN")
+      try {
+        const results: D1Result<T>[] = []
+        for (const s of statements) {
+          results.push((await (s as TestStmt)._exec()) as D1Result<T>)
+        }
+        sqlite.exec("COMMIT")
+        return results
+      } catch (err) {
+        sqlite.exec("ROLLBACK")
+        throw err
+      }
     },
     async exec(query: string) {
       sqlite.exec(query)
@@ -208,8 +226,8 @@ describe("attendee invitation links (end-to-end)", () => {
     expect(csvRes.status).toBe(200)
     const csv = await csvRes.text()
     expect(csv).toContain("referrals")
-    expect(csv).toContain("Alice Obi,alice@example.com")
-    expect(csv).toMatch(/Alice Obi,alice@example\.com,[^,\r\n]+,2/)
+    expect(csv).toContain('"Alice Obi","alice@example.com"')
+    expect(csv).toMatch(/"Alice Obi","alice@example\.com","[^",\r\n]+","2"/)
   })
 
   it("ignores tampered, expired, and cross-event tokens so they grant nothing", async () => {
@@ -315,21 +333,32 @@ describe("attendee invitation links (end-to-end)", () => {
       body: JSON.stringify({ name: "Chidi", email: "chidi@example.com", ref: inviteToken }),
     })
 
-    // 4th person with valid invite link is still rejected (409 full)
+    // 4th person with valid invite link is waitlisted rather than bypassing capacity
     const fullRes = await req(`/api/events/${eventId}/registrations`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: "Damilola", email: "dami@example.com", ref: inviteToken }),
     })
-    expect(fullRes.status).toBe(409)
+    expect(fullRes.status).toBe(201)
+    const fullBody = (await fullRes.json()) as {
+      status: string
+      registration: unknown
+      inviteToken: string | null
+    }
+    expect(fullBody.status).toBe("waiting")
+    expect(fullBody.registration).toBeNull()
+    expect(fullBody.inviteToken).toBeNull()
 
-    // Alice has exactly 2 referrals (Bola + Chidi), not 3 or 4
+    // Alice has exactly 2 referrals (Bola + Chidi), not 3 or 4, and confirmed seats stay at capacity (3)
     const attendeesRes = await req(`/api/organizer/events/${eventId}/attendees`, {
       headers: { Cookie: organizerCookie },
     })
-    const { attendees } = (await attendeesRes.json()) as {
+    const { attendees, waitlist } = (await attendeesRes.json()) as {
       attendees: Array<{ email: string; referralCount: number }>
+      waitlist: Array<{ email: string }>
     }
+    expect(attendees).toHaveLength(3)
+    expect(waitlist.map((w) => w.email)).toContain("dami@example.com")
     expect(attendees.find((a) => a.email === "alice@example.com")?.referralCount).toBe(2)
   })
 

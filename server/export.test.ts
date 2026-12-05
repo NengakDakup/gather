@@ -1,12 +1,11 @@
-import { readFileSync } from "node:fs"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { getPlatformProxy, unstable_splitSqlQuery } from "wrangler"
 
 import type { Attendee } from "@shared/types"
 
 import app from "./app"
 import { hashToken, type Env } from "./d1"
 import { attendeesToCsv, createEvent, csvCell } from "./events"
+import { createTestD1 } from "./test-d1"
 
 describe("csvCell", () => {
   it("quotes every field and doubles embedded quotes", () => {
@@ -54,8 +53,8 @@ describe("attendeesToCsv", () => {
       created_at: "2026-12-01 10:00:00",
     }
     expect(attendeesToCsv([attendee])).toBe(
-      'id,event_id,name,email,registered_at\r\n' +
-        `"1","7","'=cmd|' /C calc'!A0","a@example.com","2026-12-01 10:00:00"\r\n`,
+      'id,event_id,name,email,registered_at,referrals\r\n' +
+        `"1","7","'=cmd|' /C calc'!A0","a@example.com","2026-12-01 10:00:00","0"\r\n`,
     )
   })
 })
@@ -69,21 +68,9 @@ describe("attendee CSV export route on local D1", () => {
   const cookie = (token: string) => ({ Cookie: `gather_session=${token}` })
 
   beforeAll(async () => {
-    const proxy = await getPlatformProxy<Env>({
-      persist: false,
-      remoteBindings: false,
-    })
+    const proxy = await createTestD1()
     env = proxy.env
     dispose = proxy.dispose
-    for (const migration of ["0001_init", "0003_accounts_and_recovery"]) {
-      const sql = readFileSync(
-        new URL(`../migrations/${migration}.sql`, import.meta.url),
-        "utf8",
-      )
-      await env.DB.batch(
-        unstable_splitSqlQuery(sql).map((statement) => env.DB.prepare(statement)),
-      )
-    }
     const accounts = [
       [101, "csv-owner", "organizer"],
       [102, "csv-other", "organizer"],
