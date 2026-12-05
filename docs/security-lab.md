@@ -28,7 +28,6 @@ the exercise. All of them are closed when `HARDENED = "true"`.
 | Feature | Where to look |
 | --- | --- |
 | Account roles | Signup now creates an *attendee*; organizers have elevated access. `/account` vs `/organizer`. |
-| Attendee CSV export | Export button in the organizer attendees dialog. |
 | Event sorting | `?sort=` and `?order=` on `GET /api/events` and the events page dropdown. |
 | Password reset | `POST /api/auth/forgot-password` and `/reset-password`, UI at `/forgot-password`. |
 | Profile settings | `PUT /api/account/profile`, UI on `/account`. |
@@ -45,6 +44,8 @@ itself.
 - Parameterized SQL everywhere.
 - React escaping; no raw HTML rendering.
 - Organizer ownership checks on events and attendees.
+- Attendee CSV export: scoped to the organizer's own event and protected
+  against spreadsheet formula injection in both modes (dev-team brief, task 8).
 - Capacity safety (conditional insert + D1 trigger).
 - Password hashing with PBKDF2 and a per-account salt.
 - Input validation with Zod.

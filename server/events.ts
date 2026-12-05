@@ -405,18 +405,23 @@ export async function listRegistrationsByEmail(
   )
 }
 
-const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/
+// Characters that make a spreadsheet treat a cell as a formula (OWASP CSV
+// injection), including full-width forms and leading control characters.
+// Leading whitespace is skipped first, since some importers trim it.
+const CSV_FORMULA_PREFIX = /^[\t\r\n ]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]|^[\t\r\n]/
 
-function csvCell(value: unknown, neutralizeFormulas: boolean): string {
+/**
+ * Encodes one CSV field. Every field is quoted so an injected separator
+ * (`,` or `;`) cannot start a new cell, embedded quotes are doubled, and any
+ * value that could be read as a formula is prefixed with a single quote.
+ */
+export function csvCell(value: unknown): string {
   let text = String(value ?? "")
-  if (neutralizeFormulas && CSV_FORMULA_PREFIX.test(text)) text = `'${text}`
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+  if (CSV_FORMULA_PREFIX.test(text)) text = `'${text}`
+  return `"${text.replace(/"/g, '""')}"`
 }
 
-export function attendeesToCsv(
-  attendees: Attendee[],
-  neutralizeFormulas: boolean,
-): string {
+export function attendeesToCsv(attendees: Attendee[]): string {
   const header = "id,event_id,name,email,registered_at"
   const lines = attendees.map((attendee) =>
     [
@@ -426,7 +431,7 @@ export function attendeesToCsv(
       attendee.email,
       attendee.created_at,
     ]
-      .map((value) => csvCell(value, neutralizeFormulas))
+      .map(csvCell)
       .join(","),
   )
   return [header, ...lines].join("\r\n") + "\r\n"

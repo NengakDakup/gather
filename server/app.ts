@@ -595,16 +595,9 @@ app.get("/api/organizer/events/:id/attendees/export", async (c) => {
   )
   if (!event) return c.json({ message: "Event not found." }, 404)
 
-  // The dashboard passes eventId explicitly so a combined, multi-event export
-  // can reuse this handler later.
-  const exportId = isHardened(c)
-    ? id
-    : (parseId(c.req.query("eventId") ?? "") ?? id)
-
-  const csv = attendeesToCsv(
-    await listAttendees(c.env.DB, exportId),
-    isHardened(c),
-  )
+  // Always export the event whose ownership was just checked. Never take the
+  // id from anywhere else (query string, body), or the check above is moot.
+  const csv = attendeesToCsv(await listAttendees(c.env.DB, event.id))
   const slug =
     event.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") ||
     "event"
@@ -612,6 +605,9 @@ app.get("/api/organizer/events/:id/attendees/export", async (c) => {
   return c.body(csv, 200, {
     "Content-Type": "text/csv; charset=utf-8",
     "Content-Disposition": `attachment; filename="${slug}-attendees.csv"`,
+    // Attendee emails are personal data: never cache, never sniff.
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
   })
 })
 

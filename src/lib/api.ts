@@ -137,7 +137,7 @@ export const api = {
     ),
 
   attendeesExportUrl: (id: number) =>
-    `/api/organizer/events/${id}/attendees/export?eventId=${id}&format=csv`,
+    `/api/organizer/events/${id}/attendees/export`,
 
   logout: () =>
     request<{ authenticated: boolean }>("/api/auth/logout", { method: "POST" }),
