@@ -13,6 +13,7 @@ import {
   type Event,
   type EventCategory,
   type EventInput,
+  type EventStatus,
   type FieldErrors,
 } from "@/lib/types"
 
@@ -30,6 +31,7 @@ interface FormValues {
   location: string
   category: EventCategory
   capacity: string
+  status: EventStatus
 }
 
 const emptyValues: FormValues = {
@@ -39,6 +41,7 @@ const emptyValues: FormValues = {
   location: "",
   category: "Community",
   capacity: "20",
+  status: "published",
 }
 
 function initialValues(event?: Event | null): FormValues {
@@ -50,6 +53,7 @@ function initialValues(event?: Event | null): FormValues {
     location: event.location,
     category: event.category as EventCategory,
     capacity: String(event.capacity),
+    status: event.status,
   }
 }
 
@@ -122,6 +126,7 @@ export function EventForm({
         location: values.location.trim(),
         category: values.category,
         capacity,
+        status: values.status,
       })
     } catch (cause) {
       if (cause instanceof ApiError) {
@@ -223,6 +228,20 @@ export function EventForm({
           </select>
           <FieldError id="category-error" message={errors.category} />
         </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="status">Status</Label>
+        <select
+          id="status"
+          value={values.status}
+          onChange={bind("status")}
+          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <option value="published">Published — visible publicly and open for registration</option>
+          <option value="draft">Draft — private, hidden from public and registration</option>
+        </select>
+        <FieldError id="status-error" message={errors.status} />
       </div>
 
       {message && (

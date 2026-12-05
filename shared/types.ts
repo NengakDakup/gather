@@ -23,6 +23,10 @@ export const ROLES = ["attendee", "organizer"] as const
 
 export type Role = (typeof ROLES)[number]
 
+export const EVENT_STATUSES = ["draft", "published"] as const
+
+export type EventStatus = (typeof EVENT_STATUSES)[number]
+
 export const EVENT_SORTS = ["date", "title", "seats", "created"] as const
 
 export type EventSort = (typeof EVENT_SORTS)[number]
@@ -38,6 +42,7 @@ export interface Event {
   location: string
   category: string
   capacity: number
+  status: EventStatus
   created_at: string
   organizer_name: string
   organizer_email: string
@@ -86,6 +91,7 @@ export interface EventInput {
   location: string
   category: string
   capacity: number
+  status?: EventStatus
 }
 
 export interface SignupInput {
